@@ -42,7 +42,8 @@ class RecordingController extends Cubit<RecordingState> {
   }
 
   Future<void> _begin(CaptureRegion region, {required bool first}) async {
-    emit(RecordingState(Phase.starting, region: region));
+    final phase = first ? Phase.starting : Phase.resuming;
+    emit(RecordingState(phase, region: region));
     try {
       if (first) {
         await window.show(layout(region));
@@ -188,7 +189,7 @@ class RecordingController extends Cubit<RecordingState> {
     } else if (state.phase == Phase.selecting) {
       await _exit();
     }
-    // Starting, pausing and saving check _quitting once their work finishes.
+    // Pending transitions check _quitting once their work finishes.
   }
 
   Future<void> _exit() async {

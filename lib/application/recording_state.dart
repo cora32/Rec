@@ -6,6 +6,7 @@ enum Phase {
   recording,
   pausing,
   paused,
+  resuming,
   cancelling,
   saving,
 }

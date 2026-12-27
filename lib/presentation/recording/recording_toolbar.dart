@@ -40,6 +40,7 @@ class _RecordingToolbarState extends State<RecordingToolbar> {
     String two(int n) => n.toString().padLeft(2, '0');
     final label = switch (state.phase) {
       Phase.starting => 'Starting…',
+      Phase.resuming => 'Resuming…',
       Phase.pausing => 'Pausing…',
       Phase.cancelling => 'Cancelling…',
       Phase.saving => 'Saving…',

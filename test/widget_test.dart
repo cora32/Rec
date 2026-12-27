@@ -52,6 +52,7 @@ class FakeRecorder implements ScreenRecorder {
   final calls = <String>[];
   bool failSave = false;
   Completer<void>? starting;
+  Completer<void>? resuming;
   @override
   Stream<String> get failures => const Stream.empty();
   @override
@@ -68,6 +69,7 @@ class FakeRecorder implements ScreenRecorder {
   @override
   Future<void> resume(CaptureRegion region) async {
     calls.add('resume');
+    await resuming?.future;
   }
 
   @override
@@ -226,6 +228,32 @@ void main() {
     await controller.togglePause();
     await controller.quit();
     expect(recorder.calls, ['start', 'start', 'pause', 'stop', 'dispose']);
+  });
+
+  testWidgets('toolbar distinguishes initial start from resume', (
+    tester,
+  ) async {
+    await tester.pumpWidget(RecApp(controller));
+    recorder.starting = Completer<void>();
+    final started = controller.start(region);
+    await tester.pumpAndSettle();
+    expect(find.text('Starting…'), findsOneWidget);
+    recorder.starting!.complete();
+    await started;
+    await controller.togglePause();
+    await tester.pumpAndSettle();
+
+    recorder.resuming = Completer<void>();
+    await tester.tap(find.byTooltip('Resume'));
+    await tester.pumpAndSettle();
+    expect(find.text('Resuming…'), findsOneWidget);
+    expect(find.text('Starting…'), findsNothing);
+    recorder.resuming!.complete();
+    await tester.pumpAndSettle();
+    expect(controller.state.phase, Phase.recording);
+    expect(find.text('Resuming…'), findsNothing);
+    await controller.stop();
+    await tester.pumpAndSettle();
   });
 
   testWidgets(
