@@ -108,7 +108,7 @@ bool FlutterWindow::OnCreate() {
           }
         } else if (method == "select") {
           ShowSelection(hwnd);
-        } else if (method == "openFolder") {
+        } else if (method == "openFolder" || method == "openFolderInBackground") {
           const auto* path = std::get_if<std::string>(call.arguments());
           if (!path || path->empty()) {
             result->Error("folder", "Missing recordings directory.");
@@ -120,14 +120,16 @@ bool FlutterWindow::OnCreate() {
             result->Error("folder", "Recordings directory unavailable.");
             return;
           }
-          // Use the registered shell handler for folders, including custom file managers.
+          // Leave keyboard focus on the selector unless Rec is exiting.
+          const int show = method == "openFolderInBackground"
+                               ? SW_SHOWNOACTIVATE
+                               : SW_SHOWNORMAL;
           const auto opened = ShellExecuteW(hwnd, nullptr, folder.c_str(), nullptr,
-                                            nullptr, SW_SHOWNORMAL);
+                                            nullptr, show);
           if (reinterpret_cast<INT_PTR>(opened) <= 32) {
             result->Error("folder", "Windows could not open the folder.");
             return;
           }
-          ShowWindow(hwnd, SW_MINIMIZE);
         } else if (method == "quit") {
           PostMessage(hwnd, WM_APP + 1, 0, 0);
         } else {

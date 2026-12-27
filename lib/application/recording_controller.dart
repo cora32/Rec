@@ -158,7 +158,7 @@ class RecordingController extends Cubit<RecordingState> {
       var message = saved == null ? 'Recording cancelled' : 'Saved to $saved';
       if (saved != null && settings.current.autoOpen) {
         try {
-          await window.openFolder(p.dirname(saved));
+          await window.openFolder(p.dirname(saved), inBackground: !_quitting);
         } catch (_) {
           // The video is already safely published. Keep its path visible.
           message += '\nCould not open the folder.';

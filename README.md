@@ -26,7 +26,7 @@ The selector uses physical coordinates and rounds dimensions down to even number
 
 Use the gear next to **Select region** to edit both folders. Type absolute paths or use **Browse**. **Save** creates missing folders, checks write access, and stores preferences in `%LOCALAPPDATA%\Rec\settings.json`. **Cancel** or **Esc** closes the panel without applying changes.
 
-**Open folder after saving** is enabled by default. After a successful save, Windows opens the folder in the registered file manager. Rec minimizes so the folder is visible. Restore Rec from the taskbar to select another region, or disable this setting to return to selection immediately. Closing while recording also saves and opens the folder before Rec exits. Cancellation never opens a folder.
+**Open folder after saving** is enabled by default. After **Stop**, Rec returns to selection and asks Windows to open the folder behind the overlay without taking keyboard focus. Press **Esc** to exit Rec and see the folder. **Save and exit** opens the folder normally. Cancellation never opens a folder.
 
 ## Media files
 

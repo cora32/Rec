@@ -19,13 +19,13 @@ class FakeWindow implements WindowService {
   late final buildLabel = Future<String?>.value('v1.0.0+1  /  abcdef12');
 
   bool exited = false;
-  final opened = <String>[];
+  final opened = <({String folder, bool inBackground})>[];
   bool failOpen = false;
 
   @override
-  Future<void> openFolder(String folder) async {
+  Future<void> openFolder(String folder, {required bool inBackground}) async {
     if (failOpen) throw StateError('No handler');
-    opened.add(folder);
+    opened.add((folder: folder, inBackground: inBackground));
   }
 
   final points = <Pixel>[];
@@ -125,10 +125,14 @@ void main() {
     recorder.failSave = false;
     await controller.start(region);
     await controller.stop();
-    expect(window.opened, ['Videos']);
+    expect(window.opened, [(folder: 'Videos', inBackground: true)]);
+    expect(controller.state.phase, Phase.selecting);
     await controller.start(region);
     await controller.quit();
-    expect(window.opened, ['Videos', 'Videos']);
+    expect(window.opened, [
+      (folder: 'Videos', inBackground: true),
+      (folder: 'Videos', inBackground: false),
+    ]);
   });
 
   test('disabling auto-open skips the file manager', () async {
