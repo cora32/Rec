@@ -90,6 +90,16 @@ class FFmpegRecorder implements ScreenRecorder {
   }
 
   @override
+  Future<void> cancel() async {
+    try {
+      if (_active != null) await pause();
+    } finally {
+      // FFmpeg has released the file even if the last segment was invalid.
+      await _storage.discard();
+    }
+  }
+
+  @override
   Future<String> stop() async {
     if (_active != null) await pause();
     if (_storage.parts.isEmpty) throw StateError('No video frames recorded.');

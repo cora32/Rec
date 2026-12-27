@@ -1,6 +1,14 @@
 import '../domain/capture_region.dart';
 
-enum Phase { selecting, starting, recording, pausing, paused, saving }
+enum Phase {
+  selecting,
+  starting,
+  recording,
+  pausing,
+  paused,
+  cancelling,
+  saving,
+}
 
 class RecordingState {
   const RecordingState(

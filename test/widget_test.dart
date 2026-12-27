@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rec/app.dart';
 import 'package:rec/application/recording_controller.dart';
@@ -54,6 +55,11 @@ class FakeRecorder implements ScreenRecorder {
   @override
   Future<void> move(CaptureRegion region) async {
     calls.add('move');
+  }
+
+  @override
+  Future<void> cancel() async {
+    calls.add('cancel');
   }
 
   @override
@@ -151,6 +157,41 @@ void main() {
     await controller.quit();
     expect(recorder.calls, ['start', 'start', 'pause', 'stop', 'dispose']);
   });
+
+  testWidgets(
+    'Space toggles once per press and Esc discards active or paused video',
+    (tester) async {
+      await tester.pumpWidget(RecApp(controller));
+      await controller.start(region);
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+      expect(controller.state.phase, Phase.paused);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(controller.state.phase, Phase.recording);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(controller.state.phase, Phase.selecting);
+      await controller.start(region);
+      await controller.togglePause();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(recorder.calls, [
+        'start',
+        'pause',
+        'resume',
+        'cancel',
+        'start',
+        'pause',
+        'cancel',
+      ]);
+      expect(window.exited, isFalse);
+    },
+  );
 
   testWidgets('left drag, release, pause, resume, stop and select again', (
     tester,

@@ -121,22 +121,36 @@ class RecordingController extends Cubit<RecordingState> {
     }
   }
 
-  Future<void> stop() async {
+  Future<void> stop() => _finish(discard: false);
+  Future<void> cancel() => _finish(discard: true);
+
+  Future<void> _finish({required bool discard}) async {
     if (!state.interactive) return;
     clock.stop();
-    emit(RecordingState(Phase.saving, region: state.region));
+    emit(
+      RecordingState(
+        discard ? Phase.cancelling : Phase.saving,
+        region: state.region,
+      ),
+    );
     try {
       try {
         await _moving;
       } catch (_) {
         // Even if a crop command failed, finalize the video on close.
       }
-      final path = await recorder.stop();
+      final String message;
+      if (discard) {
+        await recorder.cancel();
+        message = 'Recording cancelled';
+      } else {
+        message = 'Saved to ${await recorder.stop()}';
+      }
       if (_quitting) {
         await _exit();
       } else {
         await window.select();
-        emit(RecordingState(Phase.selecting, message: 'Saved to $path'));
+        emit(RecordingState(Phase.selecting, message: message));
       }
     } catch (e) {
       await _failed(e.toString());

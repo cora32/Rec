@@ -23,37 +23,56 @@ class RecApp extends StatelessWidget {
           waitDuration: Duration(milliseconds: 500),
         ),
       ),
-      home: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () {
-            if (controller.state.phase == Phase.selecting) controller.quit();
-          },
+      home: Focus(
+        autofocus: true,
+        onKeyEvent: (_, event) {
+          final key = event.logicalKey;
+          final keyboard = HardwareKeyboard.instance;
+          if (keyboard.isAltPressed ||
+              keyboard.isControlPressed ||
+              keyboard.isMetaPressed ||
+              keyboard.isShiftPressed) {
+            return KeyEventResult.ignored;
+          }
+          if (key == LogicalKeyboardKey.escape) {
+            if (event is KeyDownEvent) {
+              if (controller.state.phase == Phase.selecting) {
+                controller.quit();
+              } else {
+                controller.cancel();
+              }
+            }
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.space &&
+              controller.state.region != null) {
+            if (event is KeyDownEvent) controller.togglePause();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
         },
-        child: Focus(
-          autofocus: true,
-          child: BlocBuilder<RecordingController, RecordingState>(
-            builder: (context, state) {
-              final region = state.region;
-              if (region == null) return RegionOverlay(state);
-              final layout = controller.layout(region);
-              return ColoredBox(
-                color: state.phase == Phase.paused
-                    ? const Color(0xFFFFBF60)
-                    : const Color(0xFF39E4BF),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      left: layout.left / controller.scale,
-                      top: layout.top / controller.scale,
-                      width: layout.bounds[6] / controller.scale,
-                      height: layout.bounds[7] / controller.scale,
-                      child: RecordingToolbar(state),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
+        child: BlocBuilder<RecordingController, RecordingState>(
+          builder: (context, state) {
+            final region = state.region;
+            if (region == null) return RegionOverlay(state);
+            final layout = controller.layout(region);
+            return ColoredBox(
+              color: state.phase == Phase.paused
+                  ? const Color(0xFFFFBF60)
+                  : const Color(0xFF39E4BF),
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: layout.left / controller.scale,
+                    top: layout.top / controller.scale,
+                    width: layout.bounds[6] / controller.scale,
+                    height: layout.bounds[7] / controller.scale,
+                    child: RecordingToolbar(state),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     ),

@@ -41,6 +41,7 @@ class _RecordingToolbarState extends State<RecordingToolbar> {
     final label = switch (state.phase) {
       Phase.starting => 'Starting…',
       Phase.pausing => 'Pausing…',
+      Phase.cancelling => 'Cancelling…',
       Phase.saving => 'Saving…',
       _ =>
         '${two(time.inHours)}:${two(time.inMinutes % 60)}:${two(time.inSeconds % 60)}',

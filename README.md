@@ -5,9 +5,12 @@ A Windows x64 desktop recorder built with Flutter. Drag with the left mouse butt
 | Control | Behavior |
 | --- | --- |
 | Grip or timer | Move the fixed-size crop while recording or paused |
-| Pause / Resume | Finish the current WebM segment or start the next one |
+| Esc while recording or paused | Discard this recording and its segments, then return to selection |
+| Pause / Resume or Space | Finish the current WebM segment or start the next one |
 | Stop | Save one WebM and return to selection |
 | Close / Alt+F4 | Save an active or paused recording before exiting |
+
+Keyboard shortcuts apply while Rec has focus. This keeps typing in the recorded application from pausing or discarding the video.
 
 ## Run
 

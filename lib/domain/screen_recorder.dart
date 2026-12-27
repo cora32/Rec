@@ -7,5 +7,6 @@ abstract interface class ScreenRecorder {
   Future<void> pause();
   Future<void> resume(CaptureRegion region);
   Future<String> stop();
+  Future<void> cancel();
   Future<void> dispose();
 }

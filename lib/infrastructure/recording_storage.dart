@@ -29,13 +29,17 @@ class RecordingStorage {
         ].join('\n'),
       );
 
+  Future<void> discard() async {
+    if (await session.exists()) await session.delete(recursive: true);
+  }
+
   Future<String> publish() async {
     if (await output.exists()) throw StateError('Output already exists.');
     final video = parts.length == 1 ? parts.single : staging;
     await video.rename(output.path);
     // Cleanup failure must never turn a successful save into a failed one.
     try {
-      await session.delete(recursive: true);
+      await discard();
     } on FileSystemException {
       // Files may be temporarily locked by other applications.
     }
