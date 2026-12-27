@@ -9,6 +9,7 @@ import 'domain/recording_config.dart';
 import 'domain/screen_recorder.dart';
 import 'infrastructure/recording/ffmpeg_command_builder.dart';
 import 'infrastructure/recording/ffmpeg_recorder.dart';
+import 'infrastructure/settings_store.dart';
 import 'infrastructure/window_service.dart';
 
 Future<void> main() async {
@@ -19,6 +20,11 @@ Future<void> main() async {
     RecordingConfig(executable: '$base/tools/ffmpeg/ffmpeg.exe'),
   );
   services.registerSingleton(WindowService());
+  final settings = SettingsStore(
+    File('${Platform.environment['LOCALAPPDATA']}/Rec/settings.json'),
+  );
+  await settings.load();
+  services.registerSingleton(settings);
   services.registerLazySingleton<ScreenRecorder>(
     () => FFmpegRecorder(FFmpegCommandBuilder(services<RecordingConfig>())),
   );
@@ -31,6 +37,7 @@ Future<void> main() async {
       services<WindowService>(),
       screen,
       scale,
+      services<SettingsStore>(),
     ),
   );
   runApp(RecApp(services<RecordingController>()));

@@ -14,17 +14,21 @@ Keyboard shortcuts apply while Rec has focus. This keeps typing in the recorded 
 
 ## Run
 
-Launch `build\windows\x64\runner\Release\rec.exe`. Keep the entire Release folder together. The app uses the bundled FFmpeg executable and dartzmq native library. No global FFmpeg install, PATH change, or elevation is needed. The Windows account must have permission to write to `D:\recs`.
+Launch `build\windows\x64\runner\Release\rec.exe`. Keep the entire Release folder together. The app uses the bundled FFmpeg executable and dartzmq native library. No global FFmpeg install, PATH change, or elevation is needed. The Windows account must be able to write to the selected folders.
 
 Rec targets Windows 10 version 2004 or newer with Desktop Duplication and the x64 Visual C++ runtime. It assumes the primary monitor is DXGI output 0. Use the primary display and restart after changing display scaling or resolution. Mixed-monitor selection and audio are outside this version.
 
 The selector uses physical coordinates and rounds dimensions down to even numbers, with a 16 × 16 minimum. The toolbar stays above the frame when possible and clamps to the display edge otherwise. Windows capture exclusion keeps the toolbar out of the video on supported desktops. Protected content and secure desktops may be blank or interrupt capture.
 
+## Configuration
+
+Use the gear next to **Select region** to edit both folders. Type absolute paths or use **Browse**. **Save** creates missing folders, checks write access, and stores preferences in `%LOCALAPPDATA%\Rec\settings.json`. **Cancel** or **Esc** closes the panel without applying changes.
+
 ## Media files
 
-- Finished video goes to `D:\recs\rec-<timestamp>.webm` (VP8, target 30 fps, no audio).
-- Each session has its own folder in `D:\recs\segments`. Single segments are renamed directly. Multiple segments are joined with FFmpeg stream copy before moving the result into place.
-- The FFmpeg working directory and its TEMP, TMP, and TMPDIR variables point to `D:\recs`. Rec never saves a full-monitor intermediate recording. OS caching and paging remain under Windows control.
+- Finished video defaults to `D:\recs\rec-<timestamp>.webm` (VP8, target 30 fps, no audio).
+- Each session has its own folder under the temporary segments directory, which defaults to `D:\recs\segments`. Single segments are renamed directly on the same drive. Cross-drive saves copy to a temporary file in the destination before publishing. Multiple segments are joined with FFmpeg stream copy before moving the result into place.
+- The FFmpeg working directory and its TEMP, TMP, and TMPDIR variables point to the finished recordings folder. Rec never saves a full-monitor intermediate recording. OS caching and paging remain under Windows control.
 - Keep enough free space for the parts and the final file during a join. Successful saves remove their own session folders. Failed sessions may leave playable parts for recovery. Preserve those parts until you have checked the recording.
 
 ## Architecture

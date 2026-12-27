@@ -1,10 +1,14 @@
 class RecordingConfig {
-  const RecordingConfig({
-    required this.executable,
-    this.directory = r'D:\recs',
-    this.fps = 30,
-  });
+  const RecordingConfig({required this.executable, this.fps = 30});
   final String executable;
-  final String directory;
   final int fps;
+}
+
+class RecordingSettings {
+  const RecordingSettings({
+    this.finished = r'D:\recs',
+    this.segments = r'D:\recs\segments',
+  });
+  final String finished;
+  final String segments;
 }

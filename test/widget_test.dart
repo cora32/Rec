@@ -1,6 +1,11 @@
 import 'dart:async';
+import 'dart:io';
+
+import 'package:rec/domain/recording_config.dart';
+import 'package:rec/infrastructure/settings_store.dart';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rec/app.dart';
 import 'package:rec/application/recording_controller.dart';
@@ -37,7 +42,7 @@ class FakeRecorder implements ScreenRecorder {
   @override
   Stream<String> get failures => const Stream.empty();
   @override
-  Future<void> start(CaptureRegion region) async {
+  Future<void> start(CaptureRegion region, RecordingSettings settings) async {
     calls.add('start');
     await starting?.future;
   }
@@ -83,7 +88,13 @@ void main() {
   setUp(() {
     recorder = FakeRecorder();
     window = FakeWindow();
-    controller = RecordingController(recorder, window, screen, 1);
+    controller = RecordingController(
+      recorder,
+      window,
+      screen,
+      1,
+      SettingsStore(File('unused')),
+    );
   });
 
   test('reverse selection, even dimensions, and bounds', () {
@@ -193,11 +204,32 @@ void main() {
     },
   );
 
+  testWidgets(
+    'configuration provides separate editors, validates, and closes with Esc',
+    (tester) async {
+      await tester.pumpWidget(RecApp(controller));
+      await tester.tap(find.byTooltip('Configuration'));
+      await tester.pumpAndSettle();
+      expect(find.text('Browse'), findsNWidgets(2));
+      expect(find.text('Finished recordings'), findsOneWidget);
+      expect(find.text('Temporary segments'), findsOneWidget);
+      await tester.enterText(find.byType(EditableText).first, 'relative');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter an absolute folder path'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Browse'), findsNothing);
+      expect(window.exited, isFalse);
+      expect(recorder.calls, isEmpty);
+    },
+  );
+
   testWidgets('left drag, release, pause, resume, stop and select again', (
     tester,
   ) async {
     await tester.pumpWidget(RecApp(controller));
-    expect(find.text('Drag to record a region'), findsOneWidget);
+    expect(find.text('Select region'), findsOneWidget);
     final gesture = await tester.startGesture(const Offset(100, 100));
     await gesture.moveTo(const Offset(500, 400));
     await tester.pump();

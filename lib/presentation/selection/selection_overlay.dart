@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../application/recording_controller.dart';
 import '../../application/recording_state.dart';
 import '../../domain/capture_region.dart';
+import 'configuration_panel.dart';
 import 'selection_painter.dart';
 
 class RegionOverlay extends StatefulWidget {
@@ -18,6 +19,70 @@ class _RegionOverlayState extends State<RegionOverlay> {
   Offset? start;
   Offset end = Offset.zero;
   bool small = false;
+  bool configuring = false;
+
+  Widget _hint(RecordingState state) => Material(
+    color: panel,
+    elevation: 8,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+      side: const BorderSide(color: Colors.white12),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(18, 10, 10, 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.crop_free, color: accent, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      small
+                          ? 'Select at least 16 × 16 pixels'
+                          : 'Select region',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Text(
+                      'Drag to record  ·  Esc to exit',
+                      style: TextStyle(color: Colors.white60, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Configuration',
+                icon: const Icon(Icons.settings_outlined),
+                color: configuring ? accent : null,
+                onPressed: () => setState(() => configuring = true),
+              ),
+            ],
+          ),
+          if (state.message != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                state.message!,
+                textAlign: TextAlign.center,
+                maxLines: 5,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: state.error ? const Color(0xFFFF9A88) : accent,
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +96,30 @@ class _RegionOverlayState extends State<RegionOverlay> {
         : CaptureRegion.select(pixel(start!), pixel(end), controller.screen);
     final size = MediaQuery.sizeOf(context);
     final state = widget.state;
+    final hint = SizedBox(width: 340, child: _hint(state));
+    if (configuring) {
+      return Align(
+        alignment: const Alignment(0, -0.68),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(12),
+          child: Wrap(
+            spacing: 14,
+            runSpacing: 14,
+            alignment: WrapAlignment.center,
+            children: [
+              IgnorePointer(child: ExcludeFocus(child: hint)),
+              SizedBox(
+                width: 470,
+                child: ConfigurationPanel(
+                  store: controller.settings,
+                  onClose: () => setState(() => configuring = false),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Material(
       type: MaterialType.transparency,
       child: Stack(
@@ -69,82 +158,7 @@ class _RegionOverlayState extends State<RegionOverlay> {
             ),
           ),
           if (rect == null)
-            IgnorePointer(
-              child: Align(
-                alignment: const Alignment(0, -0.68),
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 530),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 15,
-                  ),
-                  decoration: BoxDecoration(
-                    color: panel,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white12),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Colors.black26,
-                        blurRadius: 20,
-                        offset: Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.crop_free,
-                              color: accent,
-                              size: 22,
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              small
-                                  ? 'Select at least 16 × 16 pixels'
-                                  : 'Drag to record a region',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(width: 24),
-                            const Text(
-                              'Esc to exit',
-                              style: TextStyle(
-                                color: Colors.white60,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (state.message != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: Text(
-                            state.message!,
-                            textAlign: TextAlign.center,
-                            maxLines: 5,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: state.error
-                                  ? const Color(0xFFFF9A88)
-                                  : accent,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            Align(alignment: const Alignment(0, -0.68), child: hint),
           if (rect != null)
             Positioned(
               left: (rect.center.dx - 66).clamp(

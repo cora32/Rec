@@ -4,18 +4,25 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../domain/capture_region.dart';
 import '../domain/screen_recorder.dart';
+import '../infrastructure/settings_store.dart';
 import '../infrastructure/window_service.dart';
 import 'recording_state.dart';
 
 class RecordingController extends Cubit<RecordingState> {
-  RecordingController(this.recorder, this.window, this.screen, this.scale)
-    : super(const RecordingState(Phase.selecting)) {
+  RecordingController(
+    this.recorder,
+    this.window,
+    this.screen,
+    this.scale,
+    this.settings,
+  ) : super(const RecordingState(Phase.selecting)) {
     _failures = recorder.failures.listen(_failed);
     window.onClose(quit);
   }
 
   final ScreenRecorder recorder;
   final WindowService window;
+  final SettingsStore settings;
   final Pixel screen;
   final double scale;
   final clock = Stopwatch();
@@ -38,7 +45,7 @@ class RecordingController extends Cubit<RecordingState> {
     try {
       if (first) {
         await window.show(layout(region));
-        await recorder.start(region);
+        await recorder.start(region, settings.current);
       } else {
         await recorder.resume(region);
       }

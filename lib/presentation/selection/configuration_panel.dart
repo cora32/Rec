@@ -1,0 +1,169 @@
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+
+import '../../domain/recording_config.dart';
+import '../../infrastructure/settings_store.dart';
+import 'selection_painter.dart';
+
+class ConfigurationPanel extends StatefulWidget {
+  const ConfigurationPanel({
+    super.key,
+    required this.store,
+    required this.onClose,
+  });
+  final SettingsStore store;
+  final VoidCallback onClose;
+
+  @override
+  State<ConfigurationPanel> createState() => _ConfigurationPanelState();
+}
+
+class _ConfigurationPanelState extends State<ConfigurationPanel> {
+  final _form = GlobalKey<FormState>();
+  late final _finished = TextEditingController(
+    text: widget.store.current.finished,
+  );
+  late final _segments = TextEditingController(
+    text: widget.store.current.segments,
+  );
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _finished.dispose();
+    _segments.dispose();
+    super.dispose();
+  }
+
+  Future<void> _browse(TextEditingController field) async {
+    try {
+      final folder = await getDirectoryPath(
+        initialDirectory: field.text.trim(),
+        confirmButtonText: 'Select folder',
+      );
+      if (mounted && folder != null) field.text = folder;
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message ?? 'Could not open the folder picker.');
+    }
+  }
+
+  Future<void> _save() async {
+    if (_busy || !_form.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.store.save(
+        RecordingSettings(
+          finished: p.normalize(_finished.text.trim()),
+          segments: p.normalize(_segments.text.trim()),
+        ),
+      );
+      if (mounted) widget.onClose();
+    } on FileSystemException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error =
+            'Cannot write to ${e.path}. ${e.osError?.message ?? e.message}';
+        _busy = false;
+      });
+    }
+  }
+
+  Widget _folder(String label, TextEditingController field) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(
+        child: TextFormField(
+          controller: field,
+          enabled: !_busy,
+          decoration: InputDecoration(
+            labelText: label,
+            border: const OutlineInputBorder(),
+          ),
+          validator: (text) => p.isAbsolute(text?.trim() ?? '')
+              ? null
+              : 'Enter an absolute folder path',
+        ),
+      ),
+      const SizedBox(width: 10),
+      OutlinedButton(
+        onPressed: _busy ? null : () => _browse(field),
+        child: const Text('Browse'),
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    autofocus: true,
+    onKeyEvent: (_, event) {
+      if (event.logicalKey != LogicalKeyboardKey.escape) {
+        return KeyEventResult.ignored;
+      }
+      if (event is KeyDownEvent && !_busy) widget.onClose();
+      return KeyEventResult.handled;
+    },
+    child: Material(
+      color: panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Colors.white12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Configuration',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 22),
+              _folder('Finished recordings', _finished),
+              const SizedBox(height: 18),
+              _folder('Temporary segments', _segments),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: Color(0xFFFF9A88)),
+                  ),
+                ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _busy ? null : widget.onClose,
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: panel,
+                    ),
+                    onPressed: _busy ? null : _save,
+                    child: Text(_busy ? 'Saving…' : 'Save'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

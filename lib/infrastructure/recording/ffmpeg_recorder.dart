@@ -24,14 +24,14 @@ class FFmpegRecorder implements ScreenRecorder {
   Stream<String> get failures => _errors.stream;
 
   Map<String, String> get _environment => {
-    'TEMP': config.directory,
-    'TMP': config.directory,
-    'TMPDIR': config.directory,
+    'TEMP': _storage.root.path,
+    'TMP': _storage.root.path,
+    'TMPDIR': _storage.root.path,
   };
 
   @override
-  Future<void> start(CaptureRegion region) async {
-    _storage = await RecordingStorage.create(config.directory);
+  Future<void> start(CaptureRegion region, RecordingSettings settings) async {
+    _storage = await RecordingStorage.create(settings);
     await resume(region);
   }
 
@@ -48,7 +48,7 @@ class FFmpegRecorder implements ScreenRecorder {
       process = await Process.start(
         config.executable,
         commands.record(region, port, file.path),
-        workingDirectory: config.directory,
+        workingDirectory: _storage.root.path,
         environment: _environment,
       );
     } catch (_) {
@@ -108,7 +108,7 @@ class FFmpegRecorder implements ScreenRecorder {
       final result = await Process.run(
         config.executable,
         commands.join(manifest.path, _storage.staging.path),
-        workingDirectory: config.directory,
+        workingDirectory: _storage.root.path,
         environment: _environment,
       );
       if (result.exitCode != 0) {
