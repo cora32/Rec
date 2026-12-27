@@ -112,6 +112,7 @@ class _RegionOverlayState extends State<RegionOverlay> {
                 width: 470,
                 child: ConfigurationPanel(
                   store: controller.settings,
+                  buildLabel: controller.window.buildLabel,
                   onClose: () => setState(() => configuring = false),
                 ),
               ),

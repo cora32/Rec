@@ -15,6 +15,9 @@ import 'package:rec/domain/screen_recorder.dart';
 import 'package:rec/infrastructure/window_service.dart';
 
 class FakeWindow implements WindowService {
+  @override
+  late final buildLabel = Future<String?>.value('v1.0.0+1  /  abcdef12');
+
   bool exited = false;
   final opened = <String>[];
   bool failOpen = false;
@@ -267,6 +270,7 @@ void main() {
       await tester.tap(find.byTooltip('Configuration'));
       await tester.pumpAndSettle();
       expect(find.text('Browse'), findsNWidgets(2));
+      expect(find.text('v1.0.0+1  /  abcdef12'), findsOneWidget);
       expect(find.text('Open folder after saving'), findsOneWidget);
       await tester.tap(find.text('Open folder after saving'));
       await tester.pumpAndSettle();

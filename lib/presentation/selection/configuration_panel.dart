@@ -13,9 +13,11 @@ class ConfigurationPanel extends StatefulWidget {
   const ConfigurationPanel({
     super.key,
     required this.store,
+    required this.buildLabel,
     required this.onClose,
   });
   final SettingsStore store;
+  final Future<String?> buildLabel;
   final VoidCallback onClose;
 
   @override
@@ -155,8 +157,19 @@ class _ConfigurationPanelState extends State<ConfigurationPanel> {
                 ),
               const SizedBox(height: 18),
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  Expanded(
+                    child: FutureBuilder<String?>(
+                      future: widget.buildLabel,
+                      builder: (_, snapshot) => Text(
+                        snapshot.data ?? '',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.white60,
+                        ),
+                      ),
+                    ),
+                  ),
                   TextButton(
                     onPressed: _busy ? null : widget.onClose,
                     child: const Text('Cancel'),

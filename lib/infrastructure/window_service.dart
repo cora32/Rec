@@ -46,6 +46,10 @@ typedef CursorSample = ({Pixel position, bool down});
 class WindowService {
   static const _channel = MethodChannel('rec/window');
 
+  late final Future<String?> buildLabel = _channel.invokeMethod<String>(
+    'buildLabel',
+  );
+
   Future<Pixel> screen() async {
     final size = (await _channel.invokeMethod<Int32List>('screen'))!;
     return Pixel(size[0], size[1]);

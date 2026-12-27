@@ -85,7 +85,10 @@ bool FlutterWindow::OnCreate() {
       [hwnd](const flutter::MethodCall<Value>& call,
              std::unique_ptr<flutter::MethodResult<Value>> result) {
         const auto& method = call.method_name();
-        if (method == "screen") {
+        if (method == "buildLabel") {
+          result->Success(Value(std::string("v" FLUTTER_VERSION "  /  " REC_COMMIT)));
+          return;
+        } else if (method == "screen") {
           result->Success(Value(Pixels{GetSystemMetrics(SM_CXSCREEN),
                                        GetSystemMetrics(SM_CYSCREEN)}));
           return;
