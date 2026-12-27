@@ -20,7 +20,11 @@ class SettingsStore {
         'segments': String segments,
       }) {
         if (p.isAbsolute(finished) && p.isAbsolute(segments)) {
-          _current = RecordingSettings(finished: finished, segments: segments);
+          _current = RecordingSettings(
+            finished: finished,
+            segments: segments,
+            autoOpen: data['autoOpen'] != false,
+          );
         }
       }
     } on FormatException {
@@ -45,6 +49,7 @@ class SettingsStore {
       jsonEncode({
         'finished': settings.finished,
         'segments': settings.segments,
+        'autoOpen': settings.autoOpen,
       }),
       flush: true,
     );

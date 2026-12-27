@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:path/path.dart' as p;
 
 import '../domain/capture_region.dart';
 import '../domain/screen_recorder.dart';
@@ -146,17 +147,25 @@ class RecordingController extends Cubit<RecordingState> {
       } catch (_) {
         // Even if a crop command failed, finalize the video on close.
       }
-      final String message;
+      String? saved;
       if (discard) {
         await recorder.cancel();
-        message = 'Recording cancelled';
       } else {
-        message = 'Saved to ${await recorder.stop()}';
+        saved = await recorder.stop();
+      }
+      if (!_quitting) await window.select();
+      var message = saved == null ? 'Recording cancelled' : 'Saved to $saved';
+      if (saved != null && settings.current.autoOpen) {
+        try {
+          await window.openFolder(p.dirname(saved));
+        } catch (_) {
+          // The video is already safely published. Keep its path visible.
+          message += '\nCould not open the folder.';
+        }
       }
       if (_quitting) {
         await _exit();
       } else {
-        await window.select();
         emit(RecordingState(Phase.selecting, message: message));
       }
     } catch (e) {

@@ -7,8 +7,10 @@ class RecordingConfig {
 class RecordingSettings {
   const RecordingSettings({
     this.finished = r'D:\recs',
+    this.autoOpen = true,
     this.segments = r'D:\recs\segments',
   });
   final String finished;
   final String segments;
+  final bool autoOpen;
 }

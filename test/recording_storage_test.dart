@@ -14,12 +14,14 @@ void main() {
       final file = File('${root.path}/config/rec.json');
       final store = SettingsStore(file);
       final settings = RecordingSettings(
+        autoOpen: false,
         finished: '${root.path}/Saved videos',
         segments: '${root.path}/Temp files',
       );
       await store.save(settings);
       final reloaded = SettingsStore(file);
       await reloaded.load();
+      expect(reloaded.current.autoOpen, isFalse);
       expect(reloaded.current.finished, settings.finished);
       expect(reloaded.current.segments, settings.segments);
       final session = await RecordingStorage.create(reloaded.current);

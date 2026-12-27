@@ -30,6 +30,7 @@ class _ConfigurationPanelState extends State<ConfigurationPanel> {
   late final _segments = TextEditingController(
     text: widget.store.current.segments,
   );
+  late bool _autoOpen = widget.store.current.autoOpen;
   bool _busy = false;
   String? _error;
 
@@ -64,6 +65,7 @@ class _ConfigurationPanelState extends State<ConfigurationPanel> {
         RecordingSettings(
           finished: p.normalize(_finished.text.trim()),
           segments: p.normalize(_segments.text.trim()),
+          autoOpen: _autoOpen,
         ),
       );
       if (mounted) widget.onClose();
@@ -133,6 +135,16 @@ class _ConfigurationPanelState extends State<ConfigurationPanel> {
               _folder('Finished recordings', _finished),
               const SizedBox(height: 18),
               _folder('Temporary segments', _segments),
+              const SizedBox(height: 10),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Open folder after saving'),
+                activeThumbColor: accent,
+                value: _autoOpen,
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _autoOpen = value),
+              ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 14),

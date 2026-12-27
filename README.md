@@ -7,7 +7,7 @@ A Windows x64 desktop recorder built with Flutter. Drag with the left mouse butt
 | Grip or timer | Move the fixed-size crop while recording or paused |
 | Esc while recording or paused | Discard this recording and its segments, then return to selection |
 | Pause / Resume or Space | Finish the current WebM segment or start the next one |
-| Stop | Save one WebM and return to selection |
+| Stop | Save one WebM and open the destination folder when enabled |
 | Close / Alt+F4 | Save an active or paused recording before exiting |
 
 Keyboard shortcuts apply while Rec has focus. This keeps typing in the recorded application from pausing or discarding the video.
@@ -23,6 +23,8 @@ The selector uses physical coordinates and rounds dimensions down to even number
 ## Configuration
 
 Use the gear next to **Select region** to edit both folders. Type absolute paths or use **Browse**. **Save** creates missing folders, checks write access, and stores preferences in `%LOCALAPPDATA%\Rec\settings.json`. **Cancel** or **Esc** closes the panel without applying changes.
+
+**Open folder after saving** is enabled by default. After a successful save, Windows opens the folder in the registered file manager. Rec minimizes so the folder is visible. Restore Rec from the taskbar to select another region, or disable this setting to return to selection immediately. Closing while recording also saves and opens the folder before Rec exits. Cancellation never opens a folder.
 
 ## Media files
 

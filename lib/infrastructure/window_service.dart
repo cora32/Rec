@@ -59,6 +59,8 @@ class WindowService {
   Future<void> show(ToolbarLayout layout) =>
       _channel.invokeMethod('toolbar', layout.bounds);
   Future<void> select() => _channel.invokeMethod('select');
+  Future<void> openFolder(String folder) =>
+      _channel.invokeMethod('openFolder', folder);
   Future<void> quit() => _channel.invokeMethod('quit');
   void onClose(Future<void> Function() callback) {
     _channel.setMethodCallHandler((call) async {

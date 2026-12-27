@@ -1,6 +1,8 @@
 #include "flutter_window.h"
 
 #include <dwmapi.h>
+#include <shellapi.h>
+#include <filesystem>
 #include <optional>
 #include <vector>
 
@@ -103,6 +105,26 @@ bool FlutterWindow::OnCreate() {
           }
         } else if (method == "select") {
           ShowSelection(hwnd);
+        } else if (method == "openFolder") {
+          const auto* path = std::get_if<std::string>(call.arguments());
+          if (!path || path->empty()) {
+            result->Error("folder", "Missing recordings directory.");
+            return;
+          }
+          const auto folder = std::filesystem::u8path(*path);
+          const DWORD flags = GetFileAttributesW(folder.c_str());
+          if (flags == INVALID_FILE_ATTRIBUTES || !(flags & FILE_ATTRIBUTE_DIRECTORY)) {
+            result->Error("folder", "Recordings directory unavailable.");
+            return;
+          }
+          // Use the registered shell handler for folders, including custom file managers.
+          const auto opened = ShellExecuteW(hwnd, nullptr, folder.c_str(), nullptr,
+                                            nullptr, SW_SHOWNORMAL);
+          if (reinterpret_cast<INT_PTR>(opened) <= 32) {
+            result->Error("folder", "Windows could not open the folder.");
+            return;
+          }
+          ShowWindow(hwnd, SW_MINIMIZE);
         } else if (method == "quit") {
           PostMessage(hwnd, WM_APP + 1, 0, 0);
         } else {

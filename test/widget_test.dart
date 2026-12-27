@@ -16,6 +16,15 @@ import 'package:rec/infrastructure/window_service.dart';
 
 class FakeWindow implements WindowService {
   bool exited = false;
+  final opened = <String>[];
+  bool failOpen = false;
+
+  @override
+  Future<void> openFolder(String folder) async {
+    if (failOpen) throw StateError('No handler');
+    opened.add(folder);
+  }
+
   final points = <Pixel>[];
   @override
   Future<Pixel> screen() async => const Pixel(800, 600);
@@ -38,6 +47,7 @@ class FakeWindow implements WindowService {
 
 class FakeRecorder implements ScreenRecorder {
   final calls = <String>[];
+  bool failSave = false;
   Completer<void>? starting;
   @override
   Stream<String> get failures => const Stream.empty();
@@ -70,7 +80,8 @@ class FakeRecorder implements ScreenRecorder {
   @override
   Future<String> stop() async {
     calls.add('stop');
-    return 'saved.webm';
+    if (failSave) throw StateError('No free space');
+    return 'Videos/saved.webm';
   }
 
   @override
@@ -95,6 +106,51 @@ void main() {
       1,
       SettingsStore(File('unused')),
     );
+  });
+
+  test('only successful saves open the output folder', () async {
+    await controller.start(region);
+    await controller.cancel();
+    expect(window.opened, isEmpty);
+    recorder.failSave = true;
+    await controller.start(region);
+    await controller.stop();
+    expect(window.opened, isEmpty);
+    expect(controller.state.error, isTrue);
+    recorder.failSave = false;
+    await controller.start(region);
+    await controller.stop();
+    expect(window.opened, ['Videos']);
+    await controller.start(region);
+    await controller.quit();
+    expect(window.opened, ['Videos', 'Videos']);
+  });
+
+  test('disabling auto-open skips the file manager', () async {
+    final root = await Directory.systemTemp.createTemp('rec-test-');
+    addTearDown(() => root.delete(recursive: true));
+    final store = SettingsStore(File('${root.path}/settings.json'));
+    await store.save(
+      RecordingSettings(
+        finished: root.path,
+        segments: root.path,
+        autoOpen: false,
+      ),
+    );
+    final configured = RecordingController(recorder, window, screen, 1, store);
+    await configured.start(region);
+    await configured.stop();
+    expect(window.opened, isEmpty);
+    expect(configured.state.message, contains('saved.webm'));
+  });
+
+  test('a file manager failure preserves the saved video status', () async {
+    window.failOpen = true;
+    await controller.start(region);
+    await controller.stop();
+    expect(controller.state.message, contains('Saved to Videos/saved.webm'));
+    expect(controller.state.message, contains('Could not open'));
+    expect(controller.state.error, isFalse);
   });
 
   test('reverse selection, even dimensions, and bounds', () {
@@ -211,6 +267,9 @@ void main() {
       await tester.tap(find.byTooltip('Configuration'));
       await tester.pumpAndSettle();
       expect(find.text('Browse'), findsNWidgets(2));
+      expect(find.text('Open folder after saving'), findsOneWidget);
+      await tester.tap(find.text('Open folder after saving'));
+      await tester.pumpAndSettle();
       expect(find.text('Finished recordings'), findsOneWidget);
       expect(find.text('Temporary segments'), findsOneWidget);
       await tester.enterText(find.byType(EditableText).first, 'relative');
@@ -242,6 +301,6 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(recorder.calls, ['start', 'pause', 'resume', 'stop']);
-    expect(find.text('Saved to saved.webm'), findsOneWidget);
+    expect(find.text('Saved to Videos/saved.webm'), findsOneWidget);
   });
 }
