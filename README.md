@@ -1,5 +1,7 @@
 # Rec
 
+[Download the latest Windows x64 ZIP](https://github.com/cora32/Rec/releases/latest/download/Rec-windows-x64.zip) · [Build history](https://github.com/cora32/Rec/actions/workflows/windows.yml)
+
 A Windows x64 desktop recorder built with Flutter. Drag with the left mouse button on the primary display and release to start recording. Press **Esc** during selection to exit.
 
 | Control | Behavior |
@@ -14,7 +16,7 @@ Keyboard shortcuts apply while Rec has focus. This keeps typing in the recorded 
 
 ## Run
 
-Launch `build\windows\x64\runner\Release\rec.exe`. Keep the entire Release folder together. The app uses the bundled FFmpeg executable and dartzmq native library. No global FFmpeg install, PATH change, or elevation is needed. The Windows account must be able to write to the selected folders.
+Extract the entire ZIP and launch `rec.exe`. Keep the DLLs and the `data` and `tools` folders alongside it. The app uses the bundled FFmpeg executable and dartzmq native library. No global FFmpeg install, PATH change, or elevation is needed. The Windows account must be able to write to the selected folders.
 
 Rec targets Windows 10 version 2004 or newer with Desktop Duplication and the x64 Visual C++ runtime. It assumes the primary monitor is DXGI output 0. Use the primary display and restart after changing display scaling or resolution. Mixed-monitor selection and audio are outside this version.
 
@@ -46,6 +48,10 @@ Use the gear next to **Select region** to edit both folders. Type absolute paths
 FFmpeg uses `ddagrab → hwdownload → BGRA → zmq → crop → YUV420P → libvpx`. Every frame crosses from the GPU to system memory before cropping. Large displays increase capture bandwidth even for small crops. Only the crop is encoded. Live moves keep the process running. FFmpeg receives `q` to finish a segment before pause or stop.
 
 ## Build and test
+
+Every push builds and tests a Windows x64 ZIP in GitHub Actions. The latest successful build from the default branch is published to GitHub Releases. The bottom of Configuration shows the version from `pubspec.yaml` and the short Git commit used for the build. If you build from a source archive without Git metadata, the revision reads `unknown`.
+
+Local release builds put the app in `build\windows\x64\runner\Release`.
 
 Use Flutter with Dart 3.14.2 or newer in the 3.x series and Visual Studio with Desktop development with C++. From PowerShell in the project root run
 
