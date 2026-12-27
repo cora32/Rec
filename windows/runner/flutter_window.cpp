@@ -1,0 +1,165 @@
+#include "flutter_window.h"
+
+#include <dwmapi.h>
+#include <optional>
+#include <vector>
+
+namespace {
+using Value = flutter::EncodableValue;
+using Pixels = std::vector<int32_t>;
+
+void ShowSelection(HWND hwnd) {
+  SetWindowDisplayAffinity(hwnd, WDA_NONE);
+  SetWindowRgn(hwnd, nullptr, FALSE);
+  SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, GetSystemMetrics(SM_CXSCREEN),
+               GetSystemMetrics(SM_CYSCREEN), SWP_NOACTIVATE);
+}
+
+// A single shaped window leaves the recorded desktop directly interactive.
+// Layout is [window xywh, toolbar xywh, capture xywh] in physical pixels.
+bool ShowToolbar(HWND hwnd, const Pixels& b) {
+  if (b.size() != 12) return false;
+  DWORD affinity = 0;
+  if (!GetWindowDisplayAffinity(hwnd, &affinity) || affinity != 0x11) {
+    // Prevent the toolbar and outline from appearing during live moves.
+    SetWindowDisplayAffinity(hwnd, 0x11);  // WDA_EXCLUDEFROMCAPTURE
+  }
+  HRGN shape = CreateRectRgn(b[8]-2, b[9]-2, b[8]+b[10]+2, b[9]+b[11]+2);
+  HRGN hole = CreateRectRgn(b[8], b[9], b[8]+b[10], b[9]+b[11]);
+  HRGN bar = CreateRectRgn(b[4], b[5], b[4]+b[6], b[5]+b[7]);
+  CombineRgn(shape, shape, hole, RGN_DIFF);
+  CombineRgn(shape, shape, bar, RGN_OR);
+  DeleteObject(hole);
+  DeleteObject(bar);
+  if (!SetWindowRgn(hwnd, shape, TRUE)) {
+    DeleteObject(shape);
+    return false;
+  }
+  // Windows takes ownership of shape on success.
+  return SetWindowPos(hwnd, HWND_TOPMOST, b[0], b[1], b[2], b[3],
+                      SWP_NOACTIVATE) != FALSE;
+}
+}  // namespace
+
+#include "flutter/generated_plugin_registrant.h"
+
+FlutterWindow::FlutterWindow(const flutter::DartProject& project)
+    : project_(project) {}
+
+FlutterWindow::~FlutterWindow() {}
+
+bool FlutterWindow::OnCreate() {
+  if (!Win32Window::OnCreate()) {
+    return false;
+  }
+
+  HWND hwnd = GetHandle();
+  // Let Flutter's translucent selection scrim composite over the desktop.
+  DWM_BLURBEHIND blur{};
+  blur.dwFlags = DWM_BB_ENABLE | DWM_BB_BLURREGION;
+  blur.fEnable = TRUE;
+  blur.hRgnBlur = CreateRectRgn(0, 0, -1, -1);
+  DwmEnableBlurBehindWindow(hwnd, &blur);
+  DeleteObject(blur.hRgnBlur);
+  ShowSelection(hwnd);
+
+  RECT frame = GetClientArea();
+
+  // The size here must match the window dimensions to avoid unnecessary surface
+  // creation / destruction in the startup path.
+  flutter_controller_ = std::make_unique<flutter::FlutterViewController>(
+      frame.right - frame.left, frame.bottom - frame.top, project_);
+  // Ensure that basic setup of the controller was successful.
+  if (!flutter_controller_->engine() || !flutter_controller_->view()) {
+    return false;
+  }
+  RegisterPlugins(flutter_controller_->engine());
+  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+
+  channel_ = std::make_unique<Channel>(
+      flutter_controller_->engine()->messenger(), "rec/window",
+      &flutter::StandardMethodCodec::GetInstance());
+  channel_->SetMethodCallHandler(
+      [hwnd](const flutter::MethodCall<Value>& call,
+             std::unique_ptr<flutter::MethodResult<Value>> result) {
+        const auto& method = call.method_name();
+        if (method == "screen") {
+          result->Success(Value(Pixels{GetSystemMetrics(SM_CXSCREEN),
+                                       GetSystemMetrics(SM_CYSCREEN)}));
+          return;
+        } else if (method == "cursor") {
+          POINT pt{};
+          if (GetCursorPos(&pt)) {
+            const bool down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+            result->Success(Value(Pixels{static_cast<int>(pt.x),
+                                         static_cast<int>(pt.y), down ? 1 : 0}));
+            return;
+          }
+        } else if (method == "toolbar") {
+          const auto* bounds = std::get_if<Pixels>(call.arguments());
+          if (!bounds || !ShowToolbar(hwnd, *bounds)) {
+            result->Error("layout", "Cannot position the recording controls.");
+            return;
+          }
+        } else if (method == "select") {
+          ShowSelection(hwnd);
+        } else if (method == "quit") {
+          PostMessage(hwnd, WM_APP + 1, 0, 0);
+        } else {
+          result->NotImplemented();
+          return;
+        }
+        result->Success();
+      });
+
+  flutter_controller_->engine()->SetNextFrameCallback([&]() {
+    this->Show();
+  });
+
+  // Flutter can complete the first frame before the "show window" callback is
+  // registered. The following call ensures a frame is pending to ensure the
+  // window is shown. It is a no-op if the first frame hasn't completed yet.
+  flutter_controller_->ForceRedraw();
+
+  return true;
+}
+
+void FlutterWindow::OnDestroy() {
+  channel_.reset();
+  if (flutter_controller_) {
+    flutter_controller_ = nullptr;
+  }
+
+  Win32Window::OnDestroy();
+}
+
+LRESULT
+FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
+                              WPARAM const wparam,
+                              LPARAM const lparam) noexcept {
+  if (message == WM_CLOSE && channel_) {
+    channel_->InvokeMethod("close", nullptr);
+    return 0;
+  }
+  if (message == WM_APP + 1) {
+    DestroyWindow(hwnd);
+    return 0;
+  }
+  // Give Flutter, including plugins, an opportunity to handle window messages.
+  if (flutter_controller_) {
+    std::optional<LRESULT> result =
+        flutter_controller_->HandleTopLevelWindowProc(hwnd, message, wparam,
+                                                      lparam);
+    if (result) {
+      return *result;
+    }
+  }
+
+  switch (message) {
+    case WM_FONTCHANGE:
+      flutter_controller_->engine()->ReloadSystemFonts();
+      break;
+  }
+
+  return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+}

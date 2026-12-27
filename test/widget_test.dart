@@ -1,0 +1,174 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rec/app.dart';
+import 'package:rec/application/recording_controller.dart';
+import 'package:rec/application/recording_state.dart';
+import 'package:rec/domain/capture_region.dart';
+import 'package:rec/domain/screen_recorder.dart';
+import 'package:rec/infrastructure/window_service.dart';
+
+class FakeWindow implements WindowService {
+  bool exited = false;
+  final points = <Pixel>[];
+  @override
+  Future<Pixel> screen() async => const Pixel(800, 600);
+  @override
+  Future<CursorSample?> cursor() async => points.isEmpty
+      ? null
+      : (position: points.removeAt(0), down: points.isNotEmpty);
+  @override
+  Future<void> select() async {}
+  @override
+  Future<void> show(ToolbarLayout layout) async {}
+  @override
+  Future<void> quit() async {
+    exited = true;
+  }
+
+  @override
+  void onClose(Future<void> Function() callback) {}
+}
+
+class FakeRecorder implements ScreenRecorder {
+  final calls = <String>[];
+  Completer<void>? starting;
+  @override
+  Stream<String> get failures => const Stream.empty();
+  @override
+  Future<void> start(CaptureRegion region) async {
+    calls.add('start');
+    await starting?.future;
+  }
+
+  @override
+  Future<void> pause() async {
+    calls.add('pause');
+  }
+
+  @override
+  Future<void> resume(CaptureRegion region) async {
+    calls.add('resume');
+  }
+
+  @override
+  Future<void> move(CaptureRegion region) async {
+    calls.add('move');
+  }
+
+  @override
+  Future<String> stop() async {
+    calls.add('stop');
+    return 'saved.webm';
+  }
+
+  @override
+  Future<void> dispose() async {
+    calls.add('dispose');
+  }
+}
+
+void main() {
+  const screen = Pixel(800, 600);
+  const region = CaptureRegion(100, 100, 320, 240);
+  late FakeRecorder recorder;
+  late FakeWindow window;
+  late RecordingController controller;
+  setUp(() {
+    recorder = FakeRecorder();
+    window = FakeWindow();
+    controller = RecordingController(recorder, window, screen, 1);
+  });
+
+  test('reverse selection, even dimensions, and bounds', () {
+    final r = CaptureRegion.select(
+      const Pixel(121, 91),
+      const Pixel(-3, 10),
+      screen,
+    )!;
+    expect([r.x, r.y, r.width, r.height], [0, 10, 120, 80]);
+    expect(
+      CaptureRegion.select(const Pixel(0, 1), const Pixel(15, 50), screen),
+      isNull,
+    );
+    final moved = r.moveTo(900, 700, screen);
+    expect([moved.x, moved.y], [680, 520]);
+  });
+
+  test('toolbar stays on screen even at high DPI near a corner', () {
+    final layout = ToolbarLayout.place(
+      const CaptureRegion(760, 1, 40, 30),
+      screen,
+      1.5,
+    );
+    final b = layout.bounds;
+    expect([b[0] + layout.left + b[6], b[1] + layout.top], [800, 0]);
+    expect([b[0] + b[8], b[1] + b[9]], [760, 1]);
+  });
+
+  test(
+    'close during startup waits for initialization and saves once',
+    () async {
+      recorder.starting = Completer<void>();
+      final started = controller.start(region);
+      await controller.quit();
+      await controller.quit();
+      expect(window.exited, isFalse);
+      recorder.starting!.complete();
+      await started;
+      expect(recorder.calls, ['start', 'stop', 'dispose']);
+      expect(window.exited, isTrue);
+    },
+  );
+
+  test('live drag moves the crop without splitting the recording', () async {
+    await controller.start(region);
+    window.points.addAll([const Pixel(120, 90), const Pixel(170, 190)]);
+    await controller.drag();
+    expect(recorder.calls, ['start', 'move']);
+    expect(controller.state.region!.x, 150);
+    await controller.togglePause();
+    window.points.addAll([const Pixel(120, 90), const Pixel(170, 190)]);
+    await controller.drag();
+    expect(controller.state.region!.x, 200);
+    await controller.togglePause();
+    await controller.stop();
+    expect(recorder.calls, ['start', 'move', 'pause', 'resume', 'stop']);
+    expect(controller.state.phase, Phase.selecting);
+  });
+
+  test('a failed start restores selection and permits a retry', () async {
+    recorder.starting = Completer<void>();
+    final start = controller.start(region);
+    await Future<void>.delayed(Duration.zero);
+    recorder.starting!.completeError(StateError('drive unavailable'));
+    await start;
+    expect(controller.state.phase, Phase.selecting);
+    expect(controller.state.message, contains('drive unavailable'));
+    recorder.starting = null;
+    await controller.start(region);
+    await controller.togglePause();
+    await controller.quit();
+    expect(recorder.calls, ['start', 'start', 'pause', 'stop', 'dispose']);
+  });
+
+  testWidgets('left drag, release, pause, resume, stop and select again', (
+    tester,
+  ) async {
+    await tester.pumpWidget(RecApp(controller));
+    expect(find.text('Drag to record a region'), findsOneWidget);
+    final gesture = await tester.startGesture(const Offset(100, 100));
+    await gesture.moveTo(const Offset(500, 400));
+    await tester.pump();
+    expect(find.text('400 × 300'), findsOneWidget);
+    expect(recorder.calls, isEmpty);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    for (final title in ['Pause', 'Resume', 'Stop and save']) {
+      await tester.tap(find.byTooltip(title));
+      await tester.pumpAndSettle();
+    }
+    expect(recorder.calls, ['start', 'pause', 'resume', 'stop']);
+    expect(find.text('Saved to saved.webm'), findsOneWidget);
+  });
+}
