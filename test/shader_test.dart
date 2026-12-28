@@ -9,11 +9,32 @@ import 'package:rec/domain/recording_config.dart';
 import 'package:rec/infrastructure/recording/ffmpeg_command_builder.dart';
 import 'package:rec/infrastructure/recording_storage.dart';
 import 'package:rec/infrastructure/settings_store.dart';
+import 'package:rec/infrastructure/shader_library_store.dart';
 import 'package:rec/infrastructure/shaders/shader_process.dart';
 import 'package:rec/infrastructure/window_service.dart';
 import 'package:rec/presentation/shaders/examples.dart';
 
 void main() {
+  test('shader library survives reopening and replaces records without touching settings', () async {
+    final root = await Directory.systemTemp.createTemp('rec-library-');
+    addTearDown(() => root.delete(recursive: true));
+    final file = File('${root.path}/Rec/shaders.json');
+    final library = ShaderLibraryStore(file);
+    expect(await library.load(), isEmpty);
+    final records = {
+      'Waves': shaderExamples['Scanlines']!,
+      'グレー': '// Draft\n\tvec3 c;',
+    };
+    await library.save(records);
+    expect(await ShaderLibraryStore(file).load(), records);
+    await library.save({'Grey': records['グレー']!});
+    expect(await ShaderLibraryStore(file).load(), {'Grey': records['グレー']!});
+    expect(await File('${file.path}.tmp').exists(), isFalse);
+    expect(await File('${file.parent.path}/settings.json').exists(), isFalse);
+    await file.writeAsString('{"Grey":3}');
+    await expectLater(library.load(), throwsFormatException);
+  });
+
   const screen = Pixel(1920, 1080);
   const region = CaptureRegion(120, 210, 960, 540);
   const commands = FFmpegCommandBuilder(RecordingConfig(executable: 'ffmpeg'));

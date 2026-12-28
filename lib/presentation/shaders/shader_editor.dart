@@ -4,10 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../infrastructure/settings_store.dart';
+import '../../infrastructure/shader_library_store.dart';
 import '../../infrastructure/window_service.dart';
 import '../selection/selection_painter.dart';
 import 'examples.dart';
 import 'indentation.dart';
+import 'saved_shaders.dart';
 
 /// Reporting the source with the compiler result prevents an older edit
 /// from enabling Apply while a newer version is still compiling.
@@ -20,6 +22,7 @@ class ShaderEditor extends StatefulWidget {
   const ShaderEditor({
     required this.window,
     required this.store,
+    required this.library,
     required this.buildPreview,
     required this.closePreview,
     super.key,
@@ -28,6 +31,7 @@ class ShaderEditor extends StatefulWidget {
   final VoidCallback closePreview;
   final WindowService window;
   final SettingsStore store;
+  final ShaderLibraryStore library;
 
   @override
   State<ShaderEditor> createState() => _ShaderEditorState();
@@ -42,11 +46,21 @@ class _ShaderEditorState extends State<ShaderEditor> {
   String? _saveError;
   bool _compiling = true;
   bool _closing = false;
+  bool _savingLibrary = false;
+  bool get _busy => _closing || _savingLibrary;
 
   @override
   void initState() {
     super.initState();
     widget.window.onClose(_cancel);
+  }
+
+  void _loadSource(String source) {
+    _text.value = TextEditingValue(
+      text: source,
+      selection: const TextSelection.collapsed(offset: 0),
+    );
+    _edit(source);
   }
 
   void _edit(String value) {
@@ -63,7 +77,7 @@ class _ShaderEditorState extends State<ShaderEditor> {
   }
 
   void _indent({required bool outdent}) {
-    if (_closing) return;
+    if (_busy) return;
     final updated = indentShader(_text.value, outdent: outdent);
     if (updated.text == _text.text) return;
     _text.value = updated;
@@ -79,14 +93,14 @@ class _ShaderEditorState extends State<ShaderEditor> {
   }
 
   Future<void> _cancel() async {
-    if (_closing) return;
+    if (_busy) return;
     _closing = true;
     widget.closePreview();
     await widget.window.quit();
   }
 
   Future<void> _apply(String? source) async {
-    if (_closing) return;
+    if (_busy) return;
     setState(() => _closing = true);
     try {
       await widget.store.save(widget.store.current.withShader(source));
@@ -119,9 +133,14 @@ class _ShaderEditorState extends State<ShaderEditor> {
             children: [
               Icon(Icons.desktop_windows_outlined, size: 19, color: accent),
               SizedBox(width: 10),
-              Text(
-                'Live preview',
-                style: TextStyle(fontWeight: FontWeight.w600),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Live preview',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
               ),
               SizedBox(width: 10),
               Expanded(
@@ -149,17 +168,21 @@ class _ShaderEditorState extends State<ShaderEditor> {
           style: TextStyle(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
-        const Text(
-          'sampler2D  iChannel0    Desktop image\n'
-          'vec3       iResolution  Frame size, 1.0\n'
-          'float      iTime        Video time in seconds\n'
-          'float      iTimeDelta   Seconds per frame\n'
-          'int        iFrame       Frame number',
-          style: TextStyle(
-            fontFamily: 'Consolas',
-            fontSize: 12,
-            height: 1.6,
-            color: Colors.white70,
+        const FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'sampler2D  iChannel0    Desktop image\n'
+            'vec3       iResolution  Frame size, 1.0\n'
+            'float      iTime        Video time in seconds\n'
+            'float      iTimeDelta   Seconds per frame\n'
+            'int        iFrame       Frame number',
+            style: TextStyle(
+              fontFamily: 'Consolas',
+              fontSize: 12,
+              height: 1.6,
+              color: Colors.white70,
+            ),
           ),
         ),
         const SizedBox(height: 10),
@@ -177,21 +200,24 @@ class _ShaderEditorState extends State<ShaderEditor> {
           children: [
             const Icon(Icons.code, size: 20, color: accent),
             const SizedBox(width: 10),
-            const Text(
-              'GLSL 330',
-              style: TextStyle(fontWeight: FontWeight.w600),
+            const Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'GLSL 330',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
             ),
-            const Spacer(),
             PopupMenuButton<String>(
               tooltip: 'Load example',
               itemBuilder: (context) => [
                 for (final name in shaderExamples.keys)
                   PopupMenuItem(value: name, child: Text(name)),
               ],
-              onSelected: (name) {
-                _text.text = shaderExamples[name]!;
-                _edit(_text.text);
-              },
+              enabled: !_busy,
+              onSelected: (name) => _loadSource(shaderExamples[name]!),
               child: const SizedBox(
                 height: 48,
                 child: Row(
@@ -219,7 +245,7 @@ class _ShaderEditorState extends State<ShaderEditor> {
               maxLines: null,
               onChanged: _edit,
               autofocus: true,
-              readOnly: _closing,
+              readOnly: _busy,
               smartDashesType: SmartDashesType.disabled,
               smartQuotesType: SmartQuotesType.disabled,
               autocorrect: false,
@@ -268,15 +294,15 @@ class _ShaderEditorState extends State<ShaderEditor> {
           children: [
             if (widget.store.current.shader != null)
               TextButton(
-                onPressed: _closing ? null : () => _apply(null),
+                onPressed: _busy ? null : () => _apply(null),
                 child: const Text('Disable shader'),
               ),
             TextButton(
-              onPressed: _closing ? null : _cancel,
+              onPressed: _busy ? null : _cancel,
               child: const Text('Cancel'),
             ),
             FilledButton.icon(
-              onPressed: pending || _compileError != null || _closing
+              onPressed: pending || _compileError != null || _busy
                   ? null
                   : () => _apply(_source),
               icon: const Icon(Icons.check, size: 18),
@@ -302,12 +328,29 @@ class _ShaderEditorState extends State<ShaderEditor> {
       child: Scaffold(
         body: Padding(
           padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
-          child: Row(
-            children: [
-              Expanded(flex: 5, child: _preview()),
-              const SizedBox(width: 20),
-              Expanded(flex: 6, child: _editor()),
-            ],
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              final gap = bounds.maxWidth < 960 ? 12.0 : 20.0;
+              return Row(
+                children: [
+                  Expanded(flex: 5, child: _preview()),
+                  SizedBox(width: gap),
+                  Expanded(flex: 7, child: _editor()),
+                  SizedBox(width: gap),
+                  SizedBox(
+                    width: (bounds.maxWidth * 0.21).clamp(190.0, 300.0),
+                    child: SavedShaders(
+                      store: widget.library,
+                      source: _text.text,
+                      enabled: !_busy,
+                      onSaving: (value) =>
+                          setState(() => _savingLibrary = value),
+                      onLoad: _loadSource,
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

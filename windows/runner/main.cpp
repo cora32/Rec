@@ -28,7 +28,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1120, 660);
+  Win32Window::Size size(editor ? 1380 : 1120, 660);
   if (!window.Create(editor ? L"Rec - Shaders" : L"rec", origin, size,
                      editor ? WS_OVERLAPPEDWINDOW : WS_POPUP)) {
     return EXIT_FAILURE;

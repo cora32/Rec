@@ -11,6 +11,7 @@ import 'domain/screen_recorder.dart';
 import 'infrastructure/recording/ffmpeg_command_builder.dart';
 import 'infrastructure/recording/ffmpeg_recorder.dart';
 import 'infrastructure/settings_store.dart';
+import 'infrastructure/shader_library_store.dart';
 import 'infrastructure/shaders/desktop_preview.dart';
 import 'infrastructure/window_service.dart';
 import 'presentation/shaders/shader_editor.dart';
@@ -40,6 +41,9 @@ Future<void> main(List<String> arguments) async {
       ShaderEditor(
         window: window,
         store: settings,
+        library: ShaderLibraryStore(
+          File('${settings.file.parent.path}/shaders.json'),
+        ),
         closePreview: desktop.close,
         buildPreview: (source, onCompiled) => ShaderView(
           config: config,

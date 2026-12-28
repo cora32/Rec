@@ -13,6 +13,7 @@ import 'package:rec/domain/recording_config.dart';
 import 'package:rec/domain/preview_frame.dart';
 import 'package:rec/domain/screen_recorder.dart';
 import 'package:rec/infrastructure/settings_store.dart';
+import 'package:rec/infrastructure/shader_library_store.dart';
 import 'package:rec/infrastructure/window_service.dart';
 import 'package:rec/presentation/shaders/shader_editor.dart';
 
@@ -56,6 +57,19 @@ class FakeWindow implements WindowService {
 
   @override
   void onClose(Future<void> Function() callback) {}
+}
+
+class _Library extends ShaderLibraryStore {
+  _Library() : super(File('unused'));
+  Map<String, String> records = {};
+
+  @override
+  Future<Map<String, String>> load() async => records;
+
+  @override
+  Future<void> save(Map<String, String> shaders) async {
+    records = shaders;
+  }
 }
 
 class _EditorStore extends SettingsStore {
@@ -410,6 +424,7 @@ void main() {
     late String compiled;
     await tester.pumpWidget(
       ShaderEditor(
+        library: _Library(),
         store: _EditorStore(),
         window: window,
         closePreview: () {},
@@ -449,6 +464,95 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets(
+    'named shader drafts can be created, edited, renamed, loaded and removed',
+    (tester) async {
+      final library = _Library();
+      final settings = _EditorStore();
+      late String preview;
+      await tester.pumpWidget(
+        ShaderEditor(
+          library: library,
+          store: settings,
+          window: window,
+          closePreview: () {},
+          buildPreview: (source, onCompiled) {
+            preview = source;
+            return const SizedBox();
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      final code = find.byType(EditableText).first;
+      final controller = tester.widget<EditableText>(code).controller;
+      Future<void> tap(Finder target) async {
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> create(String name) async {
+        await tap(find.text('Save new'));
+        await tester.enterText(find.byType(TextFormField), name);
+        await tap(find.text('Create'));
+      }
+
+      expect(
+        tester.getCenter(find.text('Saved shaders')).dx,
+        greaterThan(tester.getRect(code).right),
+      );
+      await tester.enterText(code, 'gray');
+      await create('  Grey  ');
+      expect(library.records, {'Grey': 'gray'});
+      await tester.enterText(code, 'waves');
+      await create('Waves');
+      expect(library.records, {'Waves': 'waves', 'Grey': 'gray'});
+      expect(
+        tester.getCenter(find.text('Save new')).dy,
+        greaterThan(tester.getCenter(find.text('Waves')).dy),
+      );
+
+      await tap(find.text('Grey'));
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(controller.text, 'gray');
+      expect(preview, 'gray');
+      await tester.enterText(code, 'draft');
+      await tester.pump();
+      expect(find.byTooltip('Unsaved edits'), findsOneWidget);
+      await tap(find.byTooltip('Rename Grey'));
+      await tester.enterText(find.byType(TextFormField), 'waves');
+      await tap(find.text('Rename'));
+      expect(
+        find.text('A shader with this name already exists'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextFormField), 'Mono');
+      await tap(find.text('Rename'));
+      expect(library.records, {'Waves': 'waves', 'Mono': 'gray'});
+      expect(controller.text, 'draft');
+      await tap(find.text('Save'));
+      expect(library.records, {'Waves': 'waves', 'Mono': 'draft'});
+      expect(find.byTooltip('Unsaved edits'), findsNothing);
+
+      await tester.enterText(code, 'more edits');
+      await tester.pump();
+      await tap(find.text('Waves'));
+      expect(find.text('Discard edits?'), findsOneWidget);
+      await tap(find.text('Discard'));
+      expect(controller.text, 'waves');
+      await tap(find.byTooltip('Remove Waves'));
+      expect(library.records, contains('Waves'));
+      await tap(find.text('Remove'));
+      expect(library.records, {'Mono': 'draft'});
+      expect(controller.text, 'waves');
+      await tap(find.text('Mono'));
+      expect(controller.text, 'draft');
+      await tap(find.text('Cancel'));
+      expect(settings.saved, isNull);
+      expect(library.records, {'Mono': 'draft'});
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('shader editor applies only the latest successful compile', (
     tester,
   ) async {
@@ -458,6 +562,7 @@ void main() {
     var closed = false;
     await tester.pumpWidget(
       ShaderEditor(
+        library: _Library(),
         store: store,
         window: window,
         closePreview: () => closed = true,
@@ -513,6 +618,7 @@ void main() {
     store.saved = RecordingSettings(shader: 'keep');
     await tester.pumpWidget(
       ShaderEditor(
+        library: _Library(),
         store: store,
         window: window,
         closePreview: () {},
