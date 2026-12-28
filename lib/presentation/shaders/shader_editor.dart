@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/shader_source.dart';
 import '../../infrastructure/settings_store.dart';
 import '../../infrastructure/shader_library_store.dart';
 import '../../infrastructure/window_service.dart';
@@ -45,6 +46,8 @@ class _ShaderEditorState extends State<ShaderEditor> {
   late final _initialSource =
       widget.store.current.shader ?? shaderExamples.values.first;
   late String _source = widget.initialSession?.source ?? _initialSource;
+  late String _previewKey = shaderCompileKey(_source);
+  String? _pendingKey;
   late final _text = TextEditingController(text: _source);
   Timer? _debounce;
   String? _compileError;
@@ -70,12 +73,20 @@ class _ShaderEditorState extends State<ShaderEditor> {
   }
 
   void _edit(String value) {
-    _debounce?.cancel();
     setState(() => _saveError = null);
-    if (value == _source) return;
+    final key = shaderCompileKey(value);
+    if (key == _pendingKey) return;
+    _debounce?.cancel();
+    _pendingKey = null;
+    if (key == _previewKey) return;
+
+    _pendingKey = key;
     _debounce = Timer(const Duration(milliseconds: 400), () {
       setState(() {
-        _source = value;
+        _pendingKey = null;
+        _previewKey = key;
+        // Include the latest formatting in compiler diagnostics.
+        _source = _text.text;
         _compiling = true;
         _compileError = null;
       });
@@ -261,7 +272,7 @@ class _ShaderEditorState extends State<ShaderEditor> {
   }
 
   Widget _editor() {
-    final pending = _compiling || _text.text != _source;
+    final pending = _compiling || _pendingKey != null;
     final error = _saveError ?? (pending ? null : _compileError);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -379,7 +390,7 @@ class _ShaderEditorState extends State<ShaderEditor> {
             FilledButton.icon(
               onPressed: pending || _compileError != null || _busy
                   ? null
-                  : () => _apply(_source),
+                  : () => _apply(_text.text),
               icon: const Icon(Icons.check, size: 18),
               label: const Text('Apply'),
             ),

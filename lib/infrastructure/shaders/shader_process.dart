@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import '../../domain/capture_region.dart';
 import '../../domain/preview_frame.dart';
 import '../../domain/recording_config.dart';
+import '../../domain/shader_source.dart';
 
 /// FFmpeg and the renderer both write headerless top-down RGBA to stdout.
 /// OS pipe chunks can split a pixel or span several frames.
@@ -52,7 +53,7 @@ class ShaderProcess {
     required bool preview,
   }) async {
     final code = utf8.encode(source);
-    if (source.trim().isEmpty || code.length > 1024 * 1024) {
+    if (source.trim().isEmpty || code.length > maxShaderSourceBytes) {
       throw const FormatException('Enter a shader of up to 1 MiB.');
     }
     final process = await Process.start(config.renderer, [

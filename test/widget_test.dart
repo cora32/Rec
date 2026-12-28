@@ -828,6 +828,90 @@ void main() {
     expect(window.exited, isTrue);
   });
 
+  testWidgets('formatting preserves the preview and the exact code for Apply', (
+    tester,
+  ) async {
+    const original = 'float x = 1.;';
+    const formatted = '  float x=1.;  \n\n';
+    final store = _EditorStore();
+    final library = _Library()..records = {'Draft': original};
+    final sources = <String>[];
+    late void Function(String, String?) result;
+    await tester.pumpWidget(
+      ShaderEditor(
+        library: library,
+        initialSession: (selected: 'Draft', source: original),
+        store: store,
+        window: window,
+        closePreview: () {},
+        buildPreview: (source, enabled, onCompiled) {
+          result = onCompiled;
+          // ShaderView compiles on mount and on a source change.
+          if (sources.isEmpty || sources.last != source) sources.add(source);
+          return const SizedBox();
+        },
+      ),
+    );
+    result(original, null);
+    await tester.pumpAndSettle();
+    final code = find.byType(EditableText).first;
+    await tester.enterText(code, formatted);
+    await tester.pump();
+    expect(find.text('Compiling…'), findsNothing);
+    expect(find.byTooltip('Unsaved edits'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(sources, [original]);
+
+    // Undo a meaningful change before the timer fires.
+    await tester.enterText(code, 'float x = 2.;');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.enterText(code, formatted);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(sources, [original]);
+    await tester.tap(find.text('Apply'));
+    await tester.pump();
+    expect(store.saved?.shader, formatted);
+    expect(library.session?.source, formatted);
+    expect(library.records['Draft'], original);
+  });
+
+  testWidgets('formatting does not delay a pending compile or lose errors', (
+    tester,
+  ) async {
+    late void Function(String, String?) result;
+    late String source;
+    final store = _EditorStore();
+    await tester.pumpWidget(
+      ShaderEditor(
+        library: _Library(),
+        store: store,
+        window: window,
+        closePreview: () {},
+        buildPreview: (code, enabled, onCompiled) {
+          result = onCompiled;
+          source = code;
+          return const SizedBox();
+        },
+      ),
+    );
+    result(source, null);
+    await tester.pump();
+    final code = find.byType(EditableText).first;
+    await tester.enterText(code, 'broken');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.enterText(code, 'broken  ');
+    await tester.pump(const Duration(milliseconds: 151));
+    expect(source, 'broken  ');
+    await tester.enterText(code, '\nbroken');
+    result(source, 'Syntax error');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(source, 'broken  ');
+    expect(find.text('Syntax error'), findsOneWidget);
+    await tester.tap(find.text('Apply'));
+    await tester.pump();
+    expect(store.saved, isNull);
+  });
+
   testWidgets('shader editor applies only the latest successful compile', (
     tester,
   ) async {

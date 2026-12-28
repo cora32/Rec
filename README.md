@@ -24,7 +24,7 @@ The selector uses physical coordinates and rounds dimensions down to even number
 
 ## Shaders
 
-Click **Shaders** beside the configuration gear. The selector hides while the editor is open. The left pane previews the primary display, with the editor excluded from capture. In the middle, edit the GLSL or load **Monochrome**, **Scanlines**, or **Original** from **Examples**. Rec recompiles after a short typing pause. If compilation fails, the last working preview stays visible and the compiler message appears below the code.
+Click **Shaders** beside the configuration gear. The selector hides while the editor is open. The left pane previews the primary display, with the editor excluded from capture. In the middle, edit the GLSL or load **Monochrome**, **Scanlines**, or **Original** from **Examples**. Rec recompiles after a short typing pause. Adjusting indentation, adding blank lines, or spacing out an expression keeps the live preview running. **Apply** preserves the formatting you typed. If compilation fails, the last working preview stays visible and the compiler message appears below the code.
 
 Turn off **Enable preview** below the live feed to see the original desktop. Turn it on again to compare the effect. This switch starts on each time you open the editor and only affects the editor preview. Compilation and **Apply** still work in either mode.
 
