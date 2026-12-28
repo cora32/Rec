@@ -24,7 +24,10 @@ The selector uses physical coordinates and rounds dimensions down to even number
 
 ## Configuration
 
-Use the gear next to **Select region** to edit both folders. Type absolute paths or use **Browse**. **Save** creates missing folders, checks write access, and stores preferences in `%LOCALAPPDATA%\Rec\settings.json`. **Cancel** or **Esc** closes the panel without applying changes.
+Use the gear next to **Select region** to edit both folders. Type an absolute path or click the
+folder icon inside each field. **Save** creates missing folders, checks write access, and stores
+preferences in `%LOCALAPPDATA%\Rec\settings.json`. **Cancel** or **Esc** closes the panel without
+applying changes.
 
 **Open folder after saving** is enabled by default. After **Stop**, Rec returns to selection and asks Windows to open the folder behind the overlay without taking keyboard focus. Press **Esc** to exit Rec and see the folder. **Save and exit** opens the folder normally. Cancellation never opens a folder.
 

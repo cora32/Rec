@@ -81,28 +81,21 @@ class _ConfigurationPanelState extends State<ConfigurationPanel> {
     }
   }
 
-  Widget _folder(String label, TextEditingController field) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Expanded(
-        child: TextFormField(
-          controller: field,
-          enabled: !_busy,
-          decoration: InputDecoration(
-            labelText: label,
-            border: const OutlineInputBorder(),
-          ),
-          validator: (text) => p.isAbsolute(text?.trim() ?? '')
-              ? null
-              : 'Enter an absolute folder path',
-        ),
-      ),
-      const SizedBox(width: 10),
-      OutlinedButton(
+  Widget _folder(String label, TextEditingController field) => TextFormField(
+    controller: field,
+    enabled: !_busy,
+    decoration: InputDecoration(
+      labelText: label,
+      border: const OutlineInputBorder(),
+      suffixIcon: IconButton(
+        tooltip: 'Browse for ${label.toLowerCase()}',
+        icon: const Icon(Icons.folder_open_outlined),
         onPressed: _busy ? null : () => _browse(field),
-        child: const Text('Browse'),
       ),
-    ],
+    ),
+    validator: (text) => p.isAbsolute(text?.trim() ?? '')
+        ? null
+        : 'Enter an absolute folder path',
   );
 
   @override

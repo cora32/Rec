@@ -1,17 +1,17 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:rec/domain/recording_config.dart';
-import 'package:rec/infrastructure/settings_store.dart';
-
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Icons, TextFormField;
 import 'package:rec/app.dart';
 import 'package:rec/application/recording_controller.dart';
 import 'package:rec/application/recording_state.dart';
 import 'package:rec/domain/capture_region.dart';
+import 'package:rec/domain/recording_config.dart';
 import 'package:rec/domain/screen_recorder.dart';
+import 'package:rec/infrastructure/settings_store.dart';
 import 'package:rec/infrastructure/window_service.dart';
 
 class FakeWindow implements WindowService {
@@ -301,7 +301,25 @@ void main() {
       await tester.pumpWidget(RecApp(controller));
       await tester.tap(find.byTooltip('Configuration'));
       await tester.pumpAndSettle();
-      expect(find.text('Browse'), findsNWidgets(2));
+      expect(find.text('Browse'), findsNothing);
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(2));
+      const names = ['finished recordings', 'temporary segments'];
+      for (var i = 0; i < names.length; i++) {
+        final field = fields.at(i);
+        final button = find.descendant(
+          of: field,
+          matching: find.byTooltip('Browse for ${names[i]}'),
+        );
+        final icon = find.descendant(
+          of: button,
+          matching: find.byIcon(Icons.folder_open_outlined),
+        );
+        final bounds = tester.getRect(field);
+        final center = tester.getCenter(icon);
+        expect(center.dy, closeTo(bounds.center.dy, 1));
+        expect(bounds.right - center.dx, inInclusiveRange(12, 32));
+      }
       expect(find.text('v1.0.0+1  /  abcdef12'), findsOneWidget);
       expect(find.text('Open folder after saving'), findsOneWidget);
       await tester.tap(find.text('Open folder after saving'));
@@ -314,7 +332,7 @@ void main() {
       expect(find.text('Enter an absolute folder path'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
-      expect(find.text('Browse'), findsNothing);
+      expect(find.byIcon(Icons.folder_open_outlined), findsNothing);
       expect(window.exited, isFalse);
       expect(recorder.calls, isEmpty);
     },
