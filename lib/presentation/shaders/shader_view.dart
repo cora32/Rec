@@ -17,12 +17,14 @@ class ShaderView extends StatefulWidget {
     required this.size,
     required this.source,
     required this.frames,
+    this.shaderEnabled = true,
     this.onCompiled,
     super.key,
   });
   final RecordingConfig config;
   final Pixel size;
   final String source;
+  final bool shaderEnabled;
   final Stream<PreviewFrame> frames;
   final void Function(String source, String? error)? onCompiled;
 
@@ -34,9 +36,11 @@ class _ShaderViewState extends State<ShaderView> {
   ShaderProcess? _renderer;
   late final StreamSubscription<PreviewFrame> _subscription;
   ui.Image? _image;
-  String? _error;
+  String? _feedError;
+  String? _shaderError;
   int _version = 0;
-  bool _busy = false;
+  bool _rendering = false;
+  bool _decoding = false;
 
   @override
   void initState() {
@@ -44,7 +48,7 @@ class _ShaderViewState extends State<ShaderView> {
     _subscription = widget.frames.listen(
       _render,
       onError: (Object e) {
-        if (mounted) setState(() => _error = '$e');
+        if (mounted) setState(() => _feedError = '$e');
       },
     );
     _compile();
@@ -72,6 +76,7 @@ class _ShaderViewState extends State<ShaderView> {
       }
       _renderer?.close();
       _renderer = next;
+      _shaderError = null;
       widget.onCompiled?.call(source, null);
     } catch (error) {
       if (!mounted || version != _version) return;
@@ -79,44 +84,64 @@ class _ShaderViewState extends State<ShaderView> {
           ? error.message
           : error.toString();
       widget.onCompiled?.call(source, message);
-      if (_renderer == null) setState(() => _error = message);
+      if (_renderer == null) setState(() => _shaderError = message);
     }
   }
 
   Future<void> _render(PreviewFrame frame) async {
+    if (_decoding) return;
+    final enabled = widget.shaderEnabled;
     final renderer = _renderer;
-    if (renderer == null || _busy) return;
-    _busy = true;
+    var rgba = frame.rgba;
+
+    // Keep compiling for Apply, but let the original feed bypass the GPU
+    // even if a previous shader frame is still in flight.
+    if (enabled) {
+      if (renderer == null || _rendering) return;
+      _rendering = true;
+      try {
+        rgba = await renderer.render(frame).timeout(const Duration(seconds: 8));
+      } catch (e) {
+        if (!mounted || renderer != _renderer) return;
+        renderer.close();
+        _renderer = null;
+        widget.onCompiled?.call(widget.source, '$e');
+        setState(() => _shaderError = '$e');
+        return;
+      } finally {
+        _rendering = false;
+      }
+      if (!mounted ||
+          !widget.shaderEnabled ||
+          renderer != _renderer ||
+          _decoding) {
+        return;
+      }
+    }
+
+    _decoding = true;
     try {
-      final rgba = await renderer
-          .render(frame)
-          .timeout(const Duration(seconds: 8));
       final image = Completer<ui.Image>();
       ui.decodeImageFromPixels(
         rgba,
-        renderer.size.x,
-        renderer.size.y,
+        widget.size.x,
+        widget.size.y,
         ui.PixelFormat.rgba8888,
         image.complete,
       );
       final next = await image.future;
-      if (!mounted || renderer != _renderer) {
+      if (!mounted ||
+          enabled != widget.shaderEnabled ||
+          (enabled && renderer != _renderer)) {
         next.dispose();
         return;
       }
       setState(() {
-        _error = null;
         _image?.dispose();
         _image = next;
       });
-    } catch (e) {
-      if (!mounted || renderer != _renderer) return;
-      renderer.close();
-      _renderer = null;
-      widget.onCompiled?.call(widget.source, '$e');
-      setState(() => _error = '$e');
     } finally {
-      _busy = false;
+      _decoding = false;
     }
   }
 
@@ -129,24 +154,30 @@ class _ShaderViewState extends State<ShaderView> {
   }
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: const Color(0xFF080D11),
-    child: _error != null
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                _error!,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFFFA190), fontSize: 12),
+  Widget build(BuildContext context) {
+    final error = _feedError ?? (widget.shaderEnabled ? _shaderError : null);
+    return ColoredBox(
+      color: const Color(0xFF080D11),
+      child: error != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  error,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFFFFA190),
+                    fontSize: 12,
+                  ),
+                ),
               ),
-            ),
-          )
-        : _image == null
-        ? const Center(
-            child: CircularProgressIndicator(strokeWidth: 2, color: accent),
-          )
-        : RawImage(image: _image, fit: BoxFit.contain),
-  );
+            )
+          : _image == null
+          ? const Center(
+              child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+            )
+          : RawImage(image: _image, fit: BoxFit.contain),
+    );
+  }
 }

@@ -15,6 +15,7 @@ import 'saved_shaders.dart';
 /// from enabling Apply while a newer version is still compiling.
 typedef ShaderPreviewBuilder = Widget Function(
   String source,
+  bool shaderEnabled,
   void Function(String source, String? error) onCompiled,
 );
 
@@ -44,6 +45,7 @@ class _ShaderEditorState extends State<ShaderEditor> {
   Timer? _debounce;
   String? _compileError;
   String? _saveError;
+  bool _previewEnabled = true;
   bool _compiling = true;
   bool _closing = false;
   bool _savingLibrary = false;
@@ -159,10 +161,18 @@ class _ShaderEditorState extends State<ShaderEditor> {
         Expanded(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: widget.buildPreview(_source, _compiled),
+            child: widget.buildPreview(_source, _previewEnabled, _compiled),
           ),
         ),
-        const SizedBox(height: 16),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          title: const Text('Enable preview'),
+          activeThumbColor: accent,
+          value: _previewEnabled,
+          onChanged: (enabled) => setState(() => _previewEnabled = enabled),
+        ),
+        const SizedBox(height: 4),
         const Text(
           'Shader inputs',
           style: TextStyle(fontWeight: FontWeight.w600),

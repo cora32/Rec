@@ -16,6 +16,7 @@ import 'package:rec/infrastructure/settings_store.dart';
 import 'package:rec/infrastructure/shader_library_store.dart';
 import 'package:rec/infrastructure/window_service.dart';
 import 'package:rec/presentation/shaders/shader_editor.dart';
+import 'package:rec/presentation/shaders/shader_view.dart';
 
 class FakeWindow implements WindowService {
   @override
@@ -428,7 +429,7 @@ void main() {
         store: _EditorStore(),
         window: window,
         closePreview: () {},
-        buildPreview: (source, onCompiled) {
+        buildPreview: (source, shaderEnabled, onCompiled) {
           compiled = source;
           return const SizedBox();
         },
@@ -476,7 +477,7 @@ void main() {
           store: settings,
           window: window,
           closePreview: () {},
-          buildPreview: (source, onCompiled) {
+          buildPreview: (source, shaderEnabled, onCompiled) {
             preview = source;
             return const SizedBox();
           },
@@ -553,6 +554,99 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Enable preview switches only the editor feed and leaves Apply active',
+    (tester) async {
+      final settings = _EditorStore();
+      late bool enabled;
+      late String previewSource;
+      late void Function(String, String?) compiled;
+      await tester.pumpWidget(
+        ShaderEditor(
+          library: _Library(),
+          store: settings,
+          window: window,
+          closePreview: () {},
+          buildPreview: (source, shaderEnabled, onCompiled) {
+            enabled = shaderEnabled;
+            previewSource = source;
+            compiled = onCompiled;
+            return const SizedBox(key: ValueKey('feed'));
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      final toggle = find.text('Enable preview');
+      expect(
+        tester.getRect(toggle).top,
+        greaterThan(tester.getRect(find.byKey(const ValueKey('feed'))).bottom),
+      );
+      expect(enabled, isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(enabled, isFalse);
+      await tester.enterText(find.byType(EditableText).first, 'new effect');
+      await tester.pump(const Duration(milliseconds: 401));
+      expect(previewSource, 'new effect');
+      compiled(previewSource, null);
+      await tester.pump();
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(enabled, isTrue);
+      expect(previewSource, 'new effect');
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(enabled, isFalse);
+      expect(settings.saved, isNull);
+      await tester.tap(find.text('Apply'));
+      await tester.pump();
+      expect(settings.saved?.shader, 'new effect');
+    },
+  );
+
+  testWidgets(
+    'original preview displays unmodified pixels even when GLSL fails',
+    (tester) async {
+      final frames = StreamController<PreviewFrame>.broadcast(sync: true);
+      addTearDown(frames.close);
+      String? compileError;
+      Widget view(bool enabled) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: ShaderView(
+          config: recorder.config,
+          size: const Pixel(2, 1),
+          frames: frames.stream,
+          source: '',
+          shaderEnabled: enabled,
+          onCompiled: (_, error) => compileError = error,
+        ),
+      );
+      await tester.pumpWidget(view(true));
+      await tester.pump();
+      expect(compileError, isNotNull);
+      expect(find.text(compileError!), findsOneWidget);
+
+      await tester.pumpWidget(view(false));
+      final pixels = Uint8List.fromList([255, 0, 0, 255, 0, 0, 255, 255]);
+      frames.add(PreviewFrame(pixels, 0));
+      // Image decoding runs on a real engine thread outside the test clock.
+      for (var i = 0; i < 50 && find.byType(RawImage).evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      final image = tester.widget<RawImage>(find.byType(RawImage)).image!;
+      final bytes = await tester.runAsync(() => image.toByteData());
+      expect(bytes!.buffer.asUint8List(), pixels);
+
+      await tester.pumpWidget(view(true));
+      expect(find.text(compileError!), findsOneWidget);
+      expect(find.byType(RawImage), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('shader editor applies only the latest successful compile', (
     tester,
   ) async {
@@ -566,7 +660,7 @@ void main() {
         store: store,
         window: window,
         closePreview: () => closed = true,
-        buildPreview: (source, onCompiled) {
+        buildPreview: (source, shaderEnabled, onCompiled) {
           result = onCompiled;
           compiled = source;
           return const ColoredBox(
@@ -622,7 +716,7 @@ void main() {
         store: store,
         window: window,
         closePreview: () {},
-        buildPreview: (source, onCompiled) => const SizedBox(),
+        buildPreview: (source, shaderEnabled, onCompiled) => const SizedBox(),
       ),
     );
     expect(find.text('Disable shader'), findsOneWidget);

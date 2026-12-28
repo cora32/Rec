@@ -45,7 +45,8 @@ Future<void> main(List<String> arguments) async {
           File('${settings.file.parent.path}/shaders.json'),
         ),
         closePreview: desktop.close,
-        buildPreview: (source, onCompiled) => ShaderView(
+        buildPreview: (source, shaderEnabled, onCompiled) => ShaderView(
+          shaderEnabled: shaderEnabled,
           config: config,
           size: size,
           source: source,

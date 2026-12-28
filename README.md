@@ -26,6 +26,8 @@ The selector uses physical coordinates and rounds dimensions down to even number
 
 Click **Shaders** beside the configuration gear. The selector hides while the editor is open. The left pane previews the primary display, with the editor excluded from capture. In the middle, edit the GLSL or load **Monochrome**, **Scanlines**, or **Original** from **Examples**. Rec recompiles after a short typing pause. If compilation fails, the last working preview stays visible and the compiler message appears below the code.
 
+Turn off **Enable preview** below the live feed to see the original desktop. Turn it on again to compare the effect. This switch starts on each time you open the editor and only affects the editor preview. Compilation and **Apply** still work in either mode.
+
 In the code field, **Tab** inserts a tab at the caret or indents the selected lines. **Shift+Tab** removes one level of indentation, including four-space indentation in examples.
 
 The **Saved shaders** list on the right stores named drafts in `%LOCALAPPDATA%\Rec\shaders.json`. Click **Save new** to name a copy of the current code. Select a row to load its code and preview it. **Save** updates that row when you have unsaved changes. The pencil renames a draft and the trash button removes it after confirmation. Drafts can include unfinished code.
