@@ -28,7 +28,7 @@ Click **Shaders** beside the configuration gear. The selector hides while the ed
 
 Turn off **Enable preview** below the live feed to see the original desktop. Turn it on again to compare the effect. This switch starts on each time you open the editor and only affects the editor preview. Compilation and **Apply** still work in either mode.
 
-In the code field, **Tab** inserts a tab at the caret or indents the selected lines. **Shift+Tab** removes one level of indentation, including four-space indentation in examples.
+In the code field, **Tab** inserts four spaces at the caret or indents each selected line by four spaces. **Shift+Tab** removes one indentation level. **Enter** carries the current line’s indentation to the next line, rounded to the nearest multiple of four. Five spaces become four, and six or seven become eight.
 
 The **Saved shaders** list on the right stores named drafts in `%LOCALAPPDATA%\Rec\shaders.json`.
 Click **Save new** to name a copy of the current code. Select a row to load its code and preview it.

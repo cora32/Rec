@@ -433,7 +433,7 @@ void main() {
     },
   );
 
-  testWidgets('Tab edits code without moving focus and updates the preview', (
+  testWidgets('Tab and Enter indent code and update the shader preview', (
     tester,
   ) async {
     late String compiled;
@@ -456,9 +456,18 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump(const Duration(milliseconds: 401));
     expect(field.focusNode.hasFocus, isTrue);
-    expect(field.controller.text, 'a\tb');
-    expect(field.controller.selection.extentOffset, 2);
-    expect(compiled, 'a\tb');
+    expect(field.controller.text, 'a    b');
+    expect(field.controller.selection.extentOffset, 5);
+    expect(compiled, 'a    b');
+
+    await tester.enterText(code, '     first\n       second');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(field.controller.text, '     first\n       second\n        ');
+    field.controller.selection = const TextSelection.collapsed(offset: 10);
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+    await tester.pump(const Duration(milliseconds: 401));
+    expect(field.controller.selection.extentOffset, 15);
+    expect(compiled, '     first\n    \n       second\n        ');
 
     await tester.enterText(code, 'a\nb\nc');
     field.controller.selection = const TextSelection(
@@ -466,7 +475,7 @@ void main() {
       extentOffset: 0,
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    expect(field.controller.text, '\ta\n\tb\nc');
+    expect(field.controller.text, '    a\n    b\nc');
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);

@@ -82,10 +82,13 @@ class _ShaderEditorState extends State<ShaderEditor> {
     });
   }
 
-  void _indent({required bool outdent}) {
-    if (_busy) return;
-    final updated = indentShader(_text.value, outdent: outdent);
-    if (updated.text == _text.text) return;
+  void _insertNewline() => _updateCode(insertShaderNewline(_text.value));
+
+  void _indent({required bool outdent}) =>
+      _updateCode(indentShader(_text.value, outdent: outdent));
+
+  void _updateCode(TextEditingValue updated) {
+    if (_busy || updated == _text.value) return;
     _text.value = updated;
     _edit(updated.text);
   }
@@ -300,6 +303,11 @@ class _ShaderEditorState extends State<ShaderEditor> {
         Expanded(
           child: CallbackShortcuts(
             bindings: {
+              const SingleActivator(LogicalKeyboardKey.enter): _insertNewline,
+              const SingleActivator(LogicalKeyboardKey.numpadEnter):
+                  _insertNewline,
+              const SingleActivator(LogicalKeyboardKey.enter, shift: true):
+                  _insertNewline,
               const SingleActivator(LogicalKeyboardKey.tab): () =>
                   _indent(outdent: false),
               const SingleActivator(LogicalKeyboardKey.tab, shift: true): () =>
