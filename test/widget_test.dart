@@ -912,6 +912,126 @@ void main() {
     expect(store.saved, isNull);
   });
 
+  Future<void> shortcut(WidgetTester tester, LogicalKeyboardKey key) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(key);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+  }
+
+  testWidgets(
+    'tapping the selected shader offers to reload or keep the draft',
+    (tester) async {
+      final library = _Library()..records = {'Mono': 'saved', 'Other': 'other'};
+      late String preview;
+      await tester.pumpWidget(
+        ShaderEditor(
+          library: library,
+          initialSession: (selected: 'Mono', source: 'saved'),
+          store: _EditorStore(),
+          window: window,
+          closePreview: () {},
+          buildPreview: (source, enabled, onCompiled) {
+            preview = source;
+            return const SizedBox();
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      final code = find.byType(EditableText).first;
+      final controller = tester.widget<EditableText>(code).controller;
+      Future<void> tap(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      controller.selection = const TextSelection.collapsed(offset: 3);
+      await tap('Mono');
+      expect(controller.selection.extentOffset, 0);
+      expect(find.text('Discard edits?'), findsNothing);
+      await tester.enterText(code, 'draft');
+      await tap('Mono');
+      expect(find.text('Discard edits?'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(controller.text, 'draft');
+      expect(window.exited, isFalse);
+      expect(find.byTooltip('Unsaved edits'), findsOneWidget);
+
+      await tap('Mono');
+      await tap('Discard');
+      await tester.pump(const Duration(milliseconds: 401));
+      expect(controller.text, 'saved');
+      expect(preview, 'saved');
+      expect(find.byTooltip('Unsaved edits'), findsNothing);
+
+      await tester.tap(code);
+      await shortcut(tester, LogicalKeyboardKey.keyZ);
+      expect(controller.text, 'saved');
+      await tap('Other');
+      await tester.tap(code);
+      await shortcut(tester, LogicalKeyboardKey.keyZ);
+      expect(controller.text, 'other');
+      expect(library.records, {'Mono': 'saved', 'Other': 'other'});
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Ctrl+Z restores typing, caret, indentation, preview and saved status',
+    (tester) async {
+      final library = _Library()..records = {'Mono': 'original'};
+      late String preview;
+      await tester.pumpWidget(
+        ShaderEditor(
+          library: library,
+          initialSession: (selected: 'Mono', source: 'original'),
+          store: _EditorStore(),
+          window: window,
+          closePreview: () {},
+          buildPreview: (source, enabled, onCompiled) {
+            preview = source;
+            return const SizedBox();
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      final code = find.byType(EditableText).first;
+      final controller = tester.widget<EditableText>(code).controller;
+      Future<void> undo() => shortcut(tester, LogicalKeyboardKey.keyZ);
+      await tester.enterText(code, 'edited');
+      await tester.pump(const Duration(milliseconds: 401));
+      expect(preview, 'edited');
+      controller.selection = const TextSelection.collapsed(offset: 2);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(controller.text, 'ed    \nited');
+      await undo();
+      expect(controller.text, 'ed    ited');
+      expect(controller.selection.extentOffset, 6);
+      await undo();
+      expect(controller.text, 'edited');
+      expect(controller.selection.extentOffset, 2);
+      expect(find.byTooltip('Unsaved edits'), findsOneWidget);
+      await undo();
+      await tester.pump(const Duration(milliseconds: 401));
+      expect(controller.text, 'original');
+      expect(preview, 'original');
+      expect(find.byTooltip('Unsaved edits'), findsNothing);
+      await shortcut(tester, LogicalKeyboardKey.keyY);
+      expect(controller.text, 'edited');
+      await tester.enterText(code, 'replacement');
+      await shortcut(tester, LogicalKeyboardKey.keyY);
+      expect(controller.text, 'replacement');
+      await shortcut(tester, LogicalKeyboardKey.keyS);
+      await undo();
+      expect(controller.text, 'edited');
+      expect(library.records['Mono'], 'replacement');
+      expect(find.byTooltip('Unsaved edits'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets('shader editor applies only the latest successful compile', (
     tester,
   ) async {

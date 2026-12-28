@@ -11,6 +11,7 @@ import '../selection/selection_painter.dart';
 import 'examples.dart';
 import 'indentation.dart';
 import 'saved_shaders.dart';
+import 'shader_code_controller.dart';
 
 /// Reporting the source with the compiler result prevents an older edit
 /// from enabling Apply while a newer version is still compiling.
@@ -48,7 +49,7 @@ class _ShaderEditorState extends State<ShaderEditor> {
   late String _source = widget.initialSession?.source ?? _initialSource;
   late String _previewKey = shaderCompileKey(_source);
   String? _pendingKey;
-  late final _text = TextEditingController(text: _source);
+  late final _text = ShaderCodeController(_source);
   Timer? _debounce;
   String? _compileError;
   String? _saveError;
@@ -65,11 +66,14 @@ class _ShaderEditorState extends State<ShaderEditor> {
   }
 
   void _loadSource(String source) {
-    _text.value = TextEditingValue(
-      text: source,
-      selection: const TextSelection.collapsed(offset: 0),
-    );
+    _text.load(source);
     _edit(source);
+  }
+
+  void _restoreEdit({bool redo = false}) {
+    if (_busy) return;
+    final changed = redo ? _text.redo() : _text.undo();
+    if (changed) _edit(_text.text);
   }
 
   void _edit(String value) {
@@ -298,7 +302,12 @@ class _ShaderEditorState extends State<ShaderEditor> {
                   PopupMenuItem(value: name, child: Text(name)),
               ],
               enabled: !_busy,
-              onSelected: (name) => _loadSource(shaderExamples[name]!),
+              onSelected: (name) => _updateCode(
+                TextEditingValue(
+                  text: shaderExamples[name]!,
+                  selection: const TextSelection.collapsed(offset: 0),
+                ),
+              ),
               child: const SizedBox(
                 height: 48,
                 child: Row(
@@ -412,6 +421,16 @@ class _ShaderEditorState extends State<ShaderEditor> {
     home: CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): _cancel,
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
+            _restoreEdit,
+        const SingleActivator(
+          LogicalKeyboardKey.keyZ,
+          control: true,
+          shift: true,
+        ): () =>
+            _restoreEdit(redo: true),
+        const SingleActivator(LogicalKeyboardKey.keyY, control: true): () =>
+            _restoreEdit(redo: true),
         const SingleActivator(
           LogicalKeyboardKey.keyS,
           control: true,

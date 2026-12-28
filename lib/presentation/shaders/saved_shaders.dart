@@ -138,10 +138,8 @@ class SavedShadersState extends State<SavedShaders> {
       false;
 
   Future<void> _select(String name) async {
-    if (name == _selected) return;
     final source = _shaders![name]!;
     if (widget.source != _baseline &&
-        widget.source != source &&
         !await _confirm(
           'Discard edits?',
           'Loading “$name” will replace your unsaved code.',

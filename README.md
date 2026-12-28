@@ -31,7 +31,10 @@ Turn off **Enable preview** below the live feed to see the original desktop. Tur
 In the code field, **Tab** inserts four spaces at the caret or indents each selected line by four spaces. **Shift+Tab** removes one indentation level. **Enter** carries the current line’s indentation to the next line, rounded to the nearest multiple of four. Five spaces become four, and six or seven become eight.
 
 The **Saved shaders** list on the right stores named drafts in `%LOCALAPPDATA%\Rec\shaders.json`.
-Click **Save new** to name a copy of the current code. Select a row to load its code and preview it.
+Click **Save new** to name a copy of the current code. Click any row, including the selected one,
+to reload its saved code. Rec asks before discarding unsaved edits. **Cancel** keeps your current code.
+Use **Ctrl+Z** to undo an edit and **Ctrl+Y** or **Ctrl+Shift+Z** to redo it. Loading a saved shader
+starts a fresh undo history.
 **Save** or **Ctrl+S** updates the selected row when you have unsaved changes. The pencil renames a
 draft and the trash button removes it after confirmation. Drafts can include unfinished code.
 
