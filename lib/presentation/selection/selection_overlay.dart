@@ -1,6 +1,6 @@
 import 'package:flutter/gestures.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../application/recording_controller.dart';
 import '../../application/recording_state.dart';
@@ -21,7 +21,7 @@ class _RegionOverlayState extends State<RegionOverlay> {
   bool small = false;
   bool configuring = false;
 
-  Widget _hint(RecordingState state) => Material(
+  Widget _hint(RecordingState state, VoidCallback onExit) => Material(
     color: panel,
     elevation: 8,
     shape: RoundedRectangleBorder(
@@ -63,6 +63,17 @@ class _RegionOverlayState extends State<RegionOverlay> {
                 color: configuring ? accent : null,
                 onPressed: () => setState(() => configuring = true),
               ),
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: 'Exit',
+                icon: const Icon(Icons.close_rounded),
+                style: IconButton.styleFrom(
+                  backgroundColor: const Color(0xFF8B1E24),
+                  hoverColor: const Color(0xFFA82830),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: onExit,
+              ),
             ],
           ),
           if (state.message != null)
@@ -96,7 +107,7 @@ class _RegionOverlayState extends State<RegionOverlay> {
         : CaptureRegion.select(pixel(start!), pixel(end), controller.screen);
     final size = MediaQuery.sizeOf(context);
     final state = widget.state;
-    final hint = SizedBox(width: 340, child: _hint(state));
+    final hint = SizedBox(width: 384, child: _hint(state, controller.quit));
     if (configuring) {
       return Align(
         alignment: const Alignment(0, -0.68),

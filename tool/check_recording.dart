@@ -29,7 +29,7 @@ Future<void> main(List<String> args) async {
   const blue = CaptureRegion(380, 190, 160, 120);
   Future<void> wait() => Future.delayed(const Duration(milliseconds: 700));
   try {
-    await recorder.start(red, const RecordingSettings());
+    await recorder.start(red, RecordingSettings());
     await wait();
     await recorder.move(blue);
     await wait();

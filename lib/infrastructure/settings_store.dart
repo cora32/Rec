@@ -8,7 +8,7 @@ import '../domain/recording_config.dart';
 class SettingsStore {
   SettingsStore(this.file);
   final File file;
-  RecordingSettings _current = const RecordingSettings();
+  RecordingSettings _current = RecordingSettings();
   RecordingSettings get current => _current;
 
   Future<void> load() async {

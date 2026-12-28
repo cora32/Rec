@@ -357,4 +357,22 @@ void main() {
     expect(recorder.calls, ['start', 'pause', 'resume', 'stop']);
     expect(find.text('Saved to Videos/saved.webm'), findsOneWidget);
   });
+
+  testWidgets('exit button sits right of configuration and closes the app', (
+    tester,
+  ) async {
+    await tester.pumpWidget(RecApp(controller));
+    final config = find.byTooltip('Configuration');
+    final exit = find.byTooltip('Exit');
+    expect(exit, findsOneWidget);
+    expect(tester.getCenter(exit).dx, greaterThan(tester.getCenter(config).dx));
+    await tester.tap(exit);
+    await tester.pumpAndSettle();
+    // RecordingController._exit awaits _failures.cancel() on a real stream.
+    for (var i = 0; i < 10 && !window.exited; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    }
+    expect(recorder.calls, ['dispose']);
+    expect(window.exited, isTrue);
+  });
 }

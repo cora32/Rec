@@ -33,8 +33,11 @@ applying changes.
 
 ## Media files
 
-- Finished video defaults to `D:\recs\rec-<timestamp>.webm` (VP8, target 30 fps, no audio).
-- Each session has its own folder under the temporary segments directory, which defaults to `D:\recs\segments`. Single segments are renamed directly on the same drive. Cross-drive saves copy to a temporary file in the destination before publishing. Multiple segments are joined with FFmpeg stream copy before moving the result into place.
+- Finished video defaults to `.\recs\rec-<timestamp>.webm` (VP8, target 30 fps, no audio).
+- Each session has its own folder under the temporary segments directory, which defaults to
+  `.\recs\segments`. Single segments are renamed directly on the same drive. Cross-drive saves copy
+  to a temporary file in the destination before publishing. Multiple segments are joined with FFmpeg
+  stream copy before moving the result into place.
 - The FFmpeg working directory and its TEMP, TMP, and TMPDIR variables point to the finished recordings folder. Rec never saves a full-monitor intermediate recording. OS caching and paging remain under Windows control.
 - Keep enough free space for the parts and the final file during a join. Successful saves remove their own session folders. Failed sessions may leave playable parts for recovery. Preserve those parts until you have checked the recording.
 
