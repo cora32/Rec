@@ -94,15 +94,34 @@ class _RecordingToolbarState extends State<RecordingToolbar> {
                     ),
                     const SizedBox(width: 10),
                     Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
+                      child:
+                          state.phase == Phase.saving &&
+                              controller.settings.current.shader != null
+                          ? StreamBuilder<int>(
+                              stream: controller.recorder.renderedFrames,
+                              builder: (context, snapshot) {
+                                final seconds =
+                                    (snapshot.data ?? 0) ~/
+                                    controller.recorder.config.fps;
+                                return Text(
+                                  'Rendering ${two(seconds ~/ 60)}:${two(seconds % 60)}',
+                                  maxLines: 1,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                );
+                              },
+                            )
+                          : Text(
+                              label,
+                              maxLines: 1,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
                     ),
                   ],
                 ),

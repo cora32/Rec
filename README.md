@@ -22,6 +22,35 @@ Rec targets Windows 10 version 2004 or newer with Desktop Duplication and the x6
 
 The selector uses physical coordinates and rounds dimensions down to even numbers, with a 16 × 16 minimum. The toolbar stays above the frame when possible and clamps to the display edge otherwise. Windows capture exclusion keeps the toolbar out of the video on supported desktops. Protected content and secure desktops may be blank or interrupt capture.
 
+## Shaders
+
+Click **Shaders** beside the configuration gear. The selector hides while the editor is open. The left pane previews the primary display, with the editor excluded from capture. On the right, edit the GLSL or load **Monochrome**, **Scanlines**, or **Original** from **Examples**. Rec recompiles after a short typing pause. If compilation fails, the last working preview stays visible and the compiler message appears below the code.
+
+**Apply** saves the code with your preferences and returns to selection. **Cancel**, **Esc**, and closing the editor discard edits. To return to normal recording, reopen **Shaders** and click **Disable shader**. The **Original** example is a pass-through shader and still runs the export step.
+
+During recording, the selection stays interactive. The processed preview follows the region on its right, then uses another free edge if necessary. It hides when there is no room and freezes while paused. Preview frames are limited to 640 × 360 at 15 fps. After **Stop**, the toolbar shows the amount of video rendered. The saved WebM uses the full selected resolution at 30 fps. Rendering adds a second VP8 encode, so saving takes longer and colors can differ slightly from the preview. If rendering fails, Rec keeps the original clips in the session folder.
+
+### Writing an effect
+
+Shaders require an OpenGL 3.3 driver. Write a single GLSL 330 fragment function in the Shadertoy style. Rec supplies the version directive, uniforms and entry point. For example, this swaps red and blue.
+
+```glsl
+void mainImage(out vec4 color, in vec2 pixel) {
+    vec2 uv = pixel / iResolution.xy;
+    color = texture(iChannel0, uv).bgra;
+}
+```
+
+| Input | Meaning |
+| --- | --- |
+| `sampler2D iChannel0` | Current input image with the origin at the bottom left |
+| `vec3 iResolution` | Width and height of the current render target, followed by 1 |
+| `float iTime` | Elapsed video seconds, excluding pauses |
+| `float iTimeDelta` | Duration of one output frame in seconds |
+| `int iFrame` | Zero-based output frame index |
+
+Use normalized coordinates to keep effects consistent across different preview and output sizes. Rec always writes opaque pixels. Additional channels, audio and multipass buffers are outside this shader interface.
+
 ## Configuration
 
 Use the gear next to **Select region** to edit both folders. Type an absolute path or click the
@@ -49,9 +78,12 @@ applying changes.
 - **application** uses a Cubit to coordinate selection, startup, recording, pause, saving, and exit. The toolbar timer stops during pauses.
 - **presentation** paints the translucent selection mask and renders the toolbar in the same Flutter window.
 - **infrastructure** launches FFmpeg, drains progress and error streams, manages segments, and sends live crop coordinates via dartzmq. Two request sockets allow both axes to update concurrently. Requests use an ephemeral IPv4 loopback port per segment. FFmpeg's ZMQ filter accepts unauthenticated commands, so use on a trusted local machine.
+- **native/shader** builds `rec_shader`, an isolated C++ OpenGL worker shared by the editor, recording preview and export. Each worker reads the shader source and RGBA frames from stdin and writes rendered frames to stdout. GLFW provides a hidden context. The renderer also builds for Linux with X11, while the capture and overlay integration currently target Windows.
 - **windows/runner** implements a small method channel for the cursor, window placement and shutdown. A Win32 window region cuts out the recording interior so applications under it continue to receive input.
 
 FFmpeg uses `ddagrab → hwdownload → BGRA → zmq → crop → YUV420P → libvpx`. Every frame crosses from the GPU to system memory before cropping. Large displays increase capture bandwidth even for small crops. Only the crop is encoded. Live moves keep the process running. FFmpeg receives `q` to finish a segment before pause or stop.
+
+With a shader active, FFmpeg splits the video immediately after the movable crop. The original segment is encoded as usual. A second output feeds the preview, which skips frames when rendering falls behind. On save, FFmpeg decodes the segment manifest into the shader worker and a second FFmpeg process encodes the result. Full-resolution raw frames stay in pipes. The editor runs in a second instance of Rec with the `--shader-editor` flag.
 
 ## Build and test
 
@@ -69,11 +101,13 @@ flutter test
 flutter build windows --release
 ```
 
+CMake downloads GLFW 3.4 on the first build and checks its pinned SHA-256 digest. Keep `rec_shader.exe` next to `rec.exe` when distributing the app.
+
 The bootstrap script verifies the pinned archive hash and stages [Gyan's FFmpeg 9.1 essentials build](https://www.gyan.dev/ffmpeg/builds/) for CMake. The binary is GPLv3. Its license, configuration and source reference are included in `tools\ffmpeg`. Review the source distribution requirements before publishing binaries.
 
-For the media integration check, run the following from the project root after building. It uses a generated test pattern, verifies the decoded red / blue / red sequence across a crop change and a pause, and removes its own successful test video.
+For the media integration check, run the following from the project root after building. It uses a generated test pattern, checks plain and shader exports across crop changes and a pause, tests the editor examples and verifies recovery after a failed export. The test removes its temporary directory afterward.
 
 ```powershell
 $env:Path = "$(Resolve-Path build\windows\x64\runner\Release);$env:Path"
-dart run tool/check_recording.dart .\tools\ffmpeg\ffmpeg.exe
+dart run tool/check_recording.dart .\tools\ffmpeg\ffmpeg.exe .\build\windows\x64\runner\Release\rec_shader.exe
 ```

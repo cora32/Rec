@@ -1,18 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dartzmq/dartzmq.dart';
 
 import '../../domain/capture_region.dart';
+import '../../domain/preview_frame.dart';
 import '../../domain/recording_config.dart';
 import '../../domain/screen_recorder.dart';
 import '../recording_storage.dart';
+import '../shaders/shader_export.dart';
+import '../shaders/shader_process.dart';
 import 'crop_client.dart';
 import 'ffmpeg_command_builder.dart';
 
 class FFmpegRecorder implements ScreenRecorder {
   FFmpegRecorder(this.commands);
+  @override
   RecordingConfig get config => commands.config;
   final FFmpegCommandBuilder commands;
   final _errors = StreamController<String>.broadcast();
@@ -23,15 +28,23 @@ class FFmpegRecorder implements ScreenRecorder {
   @override
   Stream<String> get failures => _errors.stream;
 
-  Map<String, String> get _environment => {
-    'TEMP': _storage.root.path,
-    'TMP': _storage.root.path,
-    'TMPDIR': _storage.root.path,
-  };
+  final _preview = StreamController<PreviewFrame>.broadcast();
+  final _progress = StreamController<int>.broadcast();
+  late CaptureRegion _region;
+  String? _shader;
+  int _previewIndex = 0;
+
+  @override
+  Stream<PreviewFrame> get preview => _preview.stream;
+  @override
+  Stream<int> get renderedFrames => _progress.stream;
 
   @override
   Future<void> start(CaptureRegion region, RecordingSettings settings) async {
     _storage = await RecordingStorage.create(settings);
+    _region = region;
+    _shader = settings.shader;
+    _previewIndex = 0;
     await resume(region);
   }
 
@@ -43,19 +56,25 @@ class FFmpegRecorder implements ScreenRecorder {
     await listener.close();
     final file = _storage.next;
     final client = CropClient(_context ??= ZContext(), port);
+    final size = _shader == null
+        ? null
+        : previewSize(region.width, region.height);
     late Process process;
     try {
       process = await Process.start(
         config.executable,
-        commands.record(region, port, file.path),
+        commands.record(region, port, file.path, preview: size),
         workingDirectory: _storage.root.path,
-        environment: _environment,
+        environment: _storage.environment,
       );
     } catch (_) {
       client.close();
       rethrow;
     }
-    final segment = _active = _Segment(process, client, file);
+    final segment = _active = _Segment(process, client, file, size, (pixels) {
+      final index = _previewIndex++ * config.fps ~/ previewFps;
+      _preview.add(PreviewFrame(pixels, index));
+    });
     try {
       await segment.ready.future.timeout(const Duration(seconds: 12));
       await client.move(region);
@@ -103,19 +122,33 @@ class FFmpegRecorder implements ScreenRecorder {
   Future<String> stop() async {
     if (_active != null) await pause();
     if (_storage.parts.isEmpty) throw StateError('No video frames recorded.');
-    if (_storage.parts.length > 1) {
+    if (_shader case final source?) {
+      try {
+        await exportShader(
+          commands: commands,
+          storage: _storage,
+          region: _region,
+          source: source,
+          onProgress: _progress.add,
+        );
+      } catch (e) {
+        throw StateError(
+          'Shader export failed. Original clips kept in ${_storage.session.path}\n$e',
+        );
+      }
+    } else if (_storage.parts.length > 1) {
       final manifest = await _storage.manifest();
       final result = await Process.run(
         config.executable,
         commands.join(manifest.path, _storage.staging.path),
         workingDirectory: _storage.root.path,
-        environment: _environment,
+        environment: _storage.environment,
       );
       if (result.exitCode != 0) {
         throw StateError('Cannot join segments: ${result.stderr}');
       }
     }
-    return _storage.publish();
+    return _storage.publish(processed: _shader != null);
   }
 
   @override
@@ -125,23 +158,41 @@ class FFmpegRecorder implements ScreenRecorder {
     } finally {
       await _context?.stop();
       await _errors.close();
+      await _preview.close();
+      await _progress.close();
     }
   }
 }
 
 class _Segment {
-  _Segment(this.process, this.client, this.file) {
-    final progress = process.stdout
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen((line) {
-          if (!ready.isCompleted &&
-              line.startsWith('frame=') &&
-              (int.tryParse(line.substring(6).trim()) ?? 0) > 0) {
-            ready.complete();
-          }
-        })
-        .asFuture<void>();
+  _Segment(
+    this.process,
+    this.client,
+    this.file,
+    Pixel? size,
+    void Function(Uint8List) preview,
+  ) {
+    final progress = size != null
+        ? rgbaFrames(process.stdout, size)
+              .listen((frame) {
+                if (!ready.isCompleted) ready.complete();
+                preview(frame);
+              })
+              .asFuture<void>()
+              .catchError((Object e) {
+                _log += '$e';
+              })
+        : process.stdout
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())
+              .listen((line) {
+                if (!ready.isCompleted &&
+                    line.startsWith('frame=') &&
+                    (int.tryParse(line.substring(6).trim()) ?? 0) > 0) {
+                  ready.complete();
+                }
+              })
+              .asFuture<void>();
     final logs = process.stderr
         .transform(const Utf8Decoder(allowMalformed: true))
         .listen((chunk) {

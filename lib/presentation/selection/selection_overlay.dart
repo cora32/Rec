@@ -57,6 +57,23 @@ class _RegionOverlayState extends State<RegionOverlay> {
                   ],
                 ),
               ),
+              TextButton.icon(
+                onPressed: context.read<RecordingController>().editShader,
+                icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                label: const Text('Shaders'),
+                style: TextButton.styleFrom(
+                  foregroundColor:
+                      context
+                              .read<RecordingController>()
+                              .settings
+                              .current
+                              .shader ==
+                          null
+                      ? Colors.white
+                      : accent,
+                ),
+              ),
+              const SizedBox(width: 4),
               IconButton(
                 tooltip: 'Configuration',
                 icon: const Icon(Icons.settings_outlined),
@@ -107,7 +124,7 @@ class _RegionOverlayState extends State<RegionOverlay> {
         : CaptureRegion.select(pixel(start!), pixel(end), controller.screen);
     final size = MediaQuery.sizeOf(context);
     final state = widget.state;
-    final hint = SizedBox(width: 384, child: _hint(state, controller.quit));
+    final hint = SizedBox(width: 492, child: _hint(state, controller.quit));
     if (configuring) {
       return Align(
         alignment: const Alignment(0, -0.68),

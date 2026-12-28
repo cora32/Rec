@@ -36,9 +36,9 @@ jobs:
         shell: pwsh
         run: |
           $release = Resolve-Path 'build/windows/x64/runner/Release'
-          foreach ($file in @('rec.exe', 'data/app.so', 'flutter_windows.dll',
+          foreach ($file in @('rec.exe', 'rec_shader.exe', 'data/app.so', 'flutter_windows.dll',
               'libzmq-v142-mt-4_3_5.dll', 'file_selector_windows_plugin.dll',
-              'tools/ffmpeg/ffmpeg.exe', 'tools/ffmpeg/LICENSE', 'tools/ffmpeg/README.txt')) {
+              'tools/glfw/LICENSE.md', 'tools/ffmpeg/ffmpeg.exe', 'tools/ffmpeg/LICENSE', 'tools/ffmpeg/README.txt')) {
             if (!(Test-Path (Join-Path $release $file) -PathType Leaf)) {
               throw "Missing release file $file"
             }

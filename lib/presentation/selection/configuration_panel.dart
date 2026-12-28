@@ -68,6 +68,7 @@ class _ConfigurationPanelState extends State<ConfigurationPanel> {
           finished: p.normalize(_finished.text.trim()),
           segments: p.normalize(_segments.text.trim()),
           autoOpen: _autoOpen,
+          shader: widget.store.current.shader,
         ),
       );
       if (mounted) widget.onClose();

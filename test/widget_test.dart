@@ -10,14 +10,24 @@ import 'package:rec/application/recording_controller.dart';
 import 'package:rec/application/recording_state.dart';
 import 'package:rec/domain/capture_region.dart';
 import 'package:rec/domain/recording_config.dart';
+import 'package:rec/domain/preview_frame.dart';
 import 'package:rec/domain/screen_recorder.dart';
 import 'package:rec/infrastructure/settings_store.dart';
 import 'package:rec/infrastructure/window_service.dart';
+import 'package:rec/presentation/shaders/shader_editor.dart';
 
 class FakeWindow implements WindowService {
   @override
   late final buildLabel = Future<String?>.value('v1.0.0+1  /  abcdef12');
 
+  bool edited = false;
+  @override
+  Future<void> editShader() async {
+    edited = true;
+  }
+
+  @override
+  Future<void> excludeFromCapture() async {}
   bool exited = false;
   final opened = <({String folder, bool inBackground})>[];
   bool failOpen = false;
@@ -48,7 +58,26 @@ class FakeWindow implements WindowService {
   void onClose(Future<void> Function() callback) {}
 }
 
+class _EditorStore extends SettingsStore {
+  _EditorStore() : super(File('unused'));
+  RecordingSettings? saved;
+
+  @override
+  RecordingSettings get current => saved ?? super.current;
+
+  @override
+  Future<void> save(RecordingSettings settings) async {
+    saved = settings;
+  }
+}
+
 class FakeRecorder implements ScreenRecorder {
+  @override
+  RecordingConfig get config => const RecordingConfig(executable: 'fake');
+  @override
+  Stream<PreviewFrame> get preview => const Stream.empty();
+  @override
+  Stream<int> get renderedFrames => const Stream.empty();
   final calls = <String>[];
   bool failSave = false;
   Completer<void>? starting;
@@ -356,6 +385,102 @@ void main() {
     }
     expect(recorder.calls, ['start', 'pause', 'resume', 'stop']);
     expect(find.text('Saved to Videos/saved.webm'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Shaders opens its window left of Configuration without starting capture',
+    (tester) async {
+      await tester.pumpWidget(RecApp(controller));
+      final shaders = find.text('Shaders');
+      final config = find.byTooltip('Configuration');
+      expect(
+        tester.getCenter(shaders).dx,
+        lessThan(tester.getCenter(config).dx),
+      );
+      await tester.tap(shaders);
+      await tester.pump();
+      expect(window.edited, isTrue);
+      expect(recorder.calls, isEmpty);
+    },
+  );
+
+  testWidgets('shader editor applies only the latest successful compile', (
+    tester,
+  ) async {
+    final store = _EditorStore();
+    late void Function(String, String?) result;
+    late String compiled;
+    var closed = false;
+    await tester.pumpWidget(
+      ShaderEditor(
+        store: store,
+        window: window,
+        closePreview: () => closed = true,
+        buildPreview: (source, onCompiled) {
+          result = onCompiled;
+          compiled = source;
+          return const ColoredBox(
+            key: ValueKey('preview'),
+            color: Color(0xff111111),
+          );
+        },
+      ),
+    );
+    final preview = find.byKey(const ValueKey('preview'));
+    final code = find.byType(EditableText).first;
+    final apply = find.text('Apply');
+    expect(tester.getCenter(preview).dx, lessThan(tester.getCenter(code).dx));
+    expect(
+      tester.getCenter(apply).dy,
+      greaterThan(tester.getBottomRight(code).dy),
+    );
+    final original = compiled;
+    result(original, null);
+    await tester.pump();
+    await tester.enterText(code, 'bad shader');
+    await tester.pump();
+    await tester.tap(apply);
+    expect(store.saved, isNull);
+    await tester.pump(const Duration(milliseconds: 401));
+    expect(compiled, 'bad shader');
+    result(compiled, 'Missing mainImage');
+    result(original, null);
+    await tester.pump();
+    expect(find.text('Missing mainImage'), findsOneWidget);
+    await tester.tap(apply);
+    expect(store.saved, isNull);
+    await tester.enterText(code, 'updated shader');
+    await tester.pump(const Duration(milliseconds: 401));
+    expect(compiled, 'updated shader');
+    result(compiled, null);
+    await tester.pump();
+    await tester.tap(apply);
+    await tester.pump();
+    expect(store.saved?.shader, 'updated shader');
+    expect(closed, isTrue);
+    expect(window.exited, isTrue);
+  });
+
+  testWidgets('cancelling the shader editor keeps the applied shader', (
+    tester,
+  ) async {
+    final store = _EditorStore();
+    store.saved = RecordingSettings(shader: 'keep');
+    await tester.pumpWidget(
+      ShaderEditor(
+        store: store,
+        window: window,
+        closePreview: () {},
+        buildPreview: (source, onCompiled) => const SizedBox(),
+      ),
+    );
+    expect(find.text('Disable shader'), findsOneWidget);
+    await tester.enterText(find.byType(EditableText).first, 'discard');
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    expect(store.saved?.shader, 'keep');
+    expect(window.exited, isTrue);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('exit button sits right of configuration and closes the app', (
