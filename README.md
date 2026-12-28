@@ -30,7 +30,15 @@ Turn off **Enable preview** below the live feed to see the original desktop. Tur
 
 In the code field, **Tab** inserts a tab at the caret or indents the selected lines. **Shift+Tab** removes one level of indentation, including four-space indentation in examples.
 
-The **Saved shaders** list on the right stores named drafts in `%LOCALAPPDATA%\Rec\shaders.json`. Click **Save new** to name a copy of the current code. Select a row to load its code and preview it. **Save** updates that row when you have unsaved changes. The pencil renames a draft and the trash button removes it after confirmation. Drafts can include unfinished code.
+The **Saved shaders** list on the right stores named drafts in `%LOCALAPPDATA%\Rec\shaders.json`.
+Click **Save new** to name a copy of the current code. Select a row to load its code and preview it.
+**Save** or **Ctrl+S** updates the selected row when you have unsaved changes. The pencil renames a
+draft and the trash button removes it after confirmation. Drafts can include unfinished code.
+
+When you close the editor, Rec remembers the selected row and the current code in
+`%LOCALAPPDATA%\Rec\shader-session.json`. Your latest edits return the next time you open
+**Shaders**, even if they were unfinished or you closed with **Esc** or **Cancel**. A dot marks
+changes you can save to the selected row.
 
 **Apply** sets the compiled effect for future recordings and returns to selection. **Cancel**, **Esc**, and closing the editor leave the active effect and saved drafts intact. To return to normal recording, reopen **Shaders** and click **Disable shader**. The **Original** example is a pass-through shader and still runs the export step.
 

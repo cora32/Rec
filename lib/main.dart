@@ -37,13 +37,15 @@ Future<void> main(List<String> arguments) async {
   if (arguments.length == 1 && arguments.single == '--shader-editor') {
     final size = previewSize(screen.x, screen.y);
     final desktop = DesktopPreview(commands, size, window.excludeFromCapture);
+    final library = ShaderLibraryStore(
+      File('${settings.file.parent.path}/shaders.json'),
+    );
     runApp(
       ShaderEditor(
         window: window,
         store: settings,
-        library: ShaderLibraryStore(
-          File('${settings.file.parent.path}/shaders.json'),
-        ),
+        library: library,
+        initialSession: await library.loadSession(),
         closePreview: desktop.close,
         buildPreview: (source, shaderEnabled, onCompiled) => ShaderView(
           shaderEnabled: shaderEnabled,

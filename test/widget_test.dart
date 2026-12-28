@@ -9,8 +9,8 @@ import 'package:rec/app.dart';
 import 'package:rec/application/recording_controller.dart';
 import 'package:rec/application/recording_state.dart';
 import 'package:rec/domain/capture_region.dart';
-import 'package:rec/domain/recording_config.dart';
 import 'package:rec/domain/preview_frame.dart';
+import 'package:rec/domain/recording_config.dart';
 import 'package:rec/domain/screen_recorder.dart';
 import 'package:rec/infrastructure/settings_store.dart';
 import 'package:rec/infrastructure/shader_library_store.dart';
@@ -56,19 +56,33 @@ class FakeWindow implements WindowService {
     exited = true;
   }
 
+  late Future<void> Function() closeWindow;
   @override
-  void onClose(Future<void> Function() callback) {}
+  void onClose(Future<void> Function() callback) => closeWindow = callback;
 }
 
 class _Library extends ShaderLibraryStore {
   _Library() : super(File('unused'));
   Map<String, String> records = {};
+  ShaderSession? session;
+  Completer<void>? pendingSave;
+  bool failRecovery = false;
+
+  @override
+  Future<ShaderSession?> loadSession() async => session;
+
+  @override
+  Future<void> saveSession(ShaderSession session) async {
+    if (failRecovery) throw const FileSystemException('No space');
+    this.session = session;
+  }
 
   @override
   Future<Map<String, String>> load() async => records;
 
   @override
   Future<void> save(Map<String, String> shaders) async {
+    if (pendingSave != null) await pendingSave!.future;
     records = shaders;
   }
 }
@@ -646,6 +660,164 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'reopening restores selection and the latest draft, Ctrl+S saves only that record',
+    (tester) async {
+      final library = _Library()
+        ..records = {for (var i = 0; i < 30; i++) 'Item $i': 'source $i'};
+      final store = _EditorStore()..saved = RecordingSettings(shader: 'active');
+      final code = find.byType(EditableText).first;
+      late String preview;
+
+      Future<void> openEditor() async {
+        window.exited = false;
+        await tester.pumpWidget(
+          ShaderEditor(
+            library: library,
+            initialSession: await library.loadSession(),
+            store: store,
+            window: window,
+            closePreview: () {},
+            buildPreview: (source, enabled, onCompiled) {
+              preview = source;
+              return const SizedBox();
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> saveShortcut() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pump();
+      }
+
+      await openEditor();
+      await tester.drag(find.byType(ListView), const Offset(0, -1500));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Item 29'));
+      await tester.pump();
+      expect(tester.widget<EditableText>(code).controller.text, 'source 29');
+      await tester.enterText(code, 'incomplete(');
+      // Close before the preview's debounce fires.
+      await window.closeWindow();
+      expect(window.exited, isTrue);
+      expect(library.records['Item 29'], 'source 29');
+      expect(library.session, (selected: 'Item 29', source: 'incomplete('));
+      await tester.pumpWidget(const SizedBox());
+
+      await openEditor();
+      expect(preview, 'incomplete(');
+      expect(find.text('Item 29').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('Unsaved edits'), findsOneWidget);
+      await tester.enterText(code, 'newest');
+      await saveShortcut();
+      expect(library.records['Item 29'], 'newest');
+      expect(library.records['Item 0'], 'source 0');
+      expect(find.byTooltip('Unsaved edits'), findsNothing);
+      expect(window.exited, isFalse);
+
+      await tester.enterText(code, '');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(library.session, (selected: 'Item 29', source: ''));
+      expect(store.current.shader, 'active');
+      expect(library.records['Item 29'], 'newest');
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'a missing shader restores as an unnamed draft without a Ctrl+S target',
+    (tester) async {
+      final library = _Library()..records = {'Keep': 'saved'};
+      await tester.pumpWidget(
+        ShaderEditor(
+          library: library,
+          initialSession: (selected: 'Missing', source: 'unfinished'),
+          store: _EditorStore(),
+          window: window,
+          closePreview: () {},
+          buildPreview: (source, enabled, onCompiled) => const SizedBox(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).first)
+            .controller
+            .text,
+        'unfinished',
+      );
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      expect(library.records, {'Keep': 'saved'});
+      expect(library.session, (selected: null, source: 'unfinished'));
+    },
+  );
+
+  testWidgets(
+    'window close waits for a pending rename and remembers the new name',
+    (tester) async {
+      final library = _Library()..records = {'Old': 'original'};
+      await tester.pumpWidget(
+        ShaderEditor(
+          library: library,
+          initialSession: (selected: 'Old', source: 'changed'),
+          store: _EditorStore(),
+          window: window,
+          closePreview: () {},
+          buildPreview: (source, enabled, onCompiled) => const SizedBox(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Rename Old'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'New');
+      library.pendingSave = Completer<void>();
+      await tester.tap(find.text('Rename'));
+      await tester.pumpAndSettle();
+      final closing = window.closeWindow();
+      expect(window.exited, isFalse);
+      library.pendingSave!.complete();
+      await closing;
+      expect(library.records, {'New': 'original'});
+      expect(library.session, (selected: 'New', source: 'changed'));
+      expect(window.exited, isTrue);
+    },
+  );
+
+  testWidgets('failed session write lets the user keep editing and retry', (
+    tester,
+  ) async {
+    final library = _Library()..failRecovery = true;
+    await tester.pumpWidget(
+      ShaderEditor(
+        library: library,
+        store: _EditorStore(),
+        window: window,
+        closePreview: () {},
+        buildPreview: (source, enabled, onCompiled) => const SizedBox(),
+      ),
+    );
+    await tester.enterText(find.byType(EditableText).first, 'unfinished');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep editing'));
+    await tester.pumpAndSettle();
+    expect(window.exited, isFalse);
+    library.failRecovery = false;
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(library.session, (selected: null, source: 'unfinished'));
+    expect(window.exited, isTrue);
+  });
 
   testWidgets('shader editor applies only the latest successful compile', (
     tester,

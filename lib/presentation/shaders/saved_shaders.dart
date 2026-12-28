@@ -6,7 +6,9 @@ import '../selection/selection_painter.dart';
 class SavedShaders extends StatefulWidget {
   const SavedShaders({
     required this.store,
-    required this.source,
+    required this.code,
+    required this.initialSource,
+    this.initialSelection,
     required this.onLoad,
     required this.onSaving,
     required this.enabled,
@@ -14,38 +16,84 @@ class SavedShaders extends StatefulWidget {
   });
 
   final ShaderLibraryStore store;
-  final String source;
+  final TextEditingController code;
+  final String initialSource;
+  final String? initialSelection;
+  String get source => code.text;
   final ValueChanged<String> onLoad;
   final ValueChanged<bool> onSaving;
   final bool enabled;
 
   @override
-  State<SavedShaders> createState() => _SavedShadersState();
+  State<SavedShaders> createState() => SavedShadersState();
 }
 
-class _SavedShadersState extends State<SavedShaders> {
+class SavedShadersState extends State<SavedShaders> {
   Map<String, String>? _shaders;
+  static const _rowHeight = 44.0;
+  final _scroll = ScrollController();
   String? _selected;
+  String? get selected => _selected;
   String? _loadError;
   late String _baseline;
 
   @override
   void initState() {
     super.initState();
-    _baseline = widget.source;
+    _baseline = widget.initialSource;
+    _selected = widget.initialSelection;
     _load();
   }
 
   Future<void> _load() async {
     try {
       final shaders = await widget.store.load();
-      if (mounted) setState(() => _shaders = shaders);
+      if (!mounted) return;
+      final name = _selected;
+      setState(() {
+        _shaders = shaders;
+        if (name != null && shaders.containsKey(name)) {
+          _baseline = shaders[name]!;
+        } else {
+          _selected = null;
+        }
+      });
+      if (_selected != null) {
+        final index = shaders.keys.toList().indexOf(_selected!);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scroll.hasClients) return;
+          final position = _scroll.position;
+          if ((index + 1) * _rowHeight > position.viewportDimension) {
+            _scroll.jumpTo(
+              (index * _rowHeight).clamp(0.0, position.maxScrollExtent),
+            );
+          }
+        });
+      }
     } catch (e) {
       // Never overwrite an unreadable library with an empty one.
       if (mounted) {
         setState(() => _loadError = 'Could not load saved shaders.\n$e');
       }
     }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  bool get _canSave =>
+      widget.enabled &&
+      _shaders != null &&
+      _selected != null &&
+      widget.source != _baseline;
+
+  Future<void> saveSelected() async {
+    if (!_canSave) return;
+    final name = _selected!;
+    await _write({..._shaders!, name: widget.source}, name);
   }
 
   Future<void> _write(Map<String, String> shaders, String? selected) async {
@@ -221,6 +269,8 @@ class _SavedShadersState extends State<SavedShaders> {
     }
     final names = shaders.keys.toList();
     return ListView.builder(
+      itemExtent: _rowHeight,
+      controller: _scroll,
       itemCount: names.length,
       itemBuilder: (_, index) => _entry(names[index]),
     );
@@ -229,7 +279,6 @@ class _SavedShadersState extends State<SavedShaders> {
   @override
   Widget build(BuildContext context) {
     final enabled = widget.enabled && _shaders != null;
-    final name = _selected;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -286,9 +335,7 @@ class _SavedShadersState extends State<SavedShaders> {
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
-                onPressed: enabled && name != null && widget.source != _baseline
-                    ? () => _write({..._shaders!, name: widget.source}, name)
-                    : null,
+                onPressed: _canSave ? saveSelected : null,
                 child: const FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text('Save'),

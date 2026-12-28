@@ -24,6 +24,7 @@ class ShaderEditor extends StatefulWidget {
     required this.window,
     required this.store,
     required this.library,
+    this.initialSession,
     required this.buildPreview,
     required this.closePreview,
     super.key,
@@ -33,14 +34,17 @@ class ShaderEditor extends StatefulWidget {
   final WindowService window;
   final SettingsStore store;
   final ShaderLibraryStore library;
+  final ShaderSession? initialSession;
 
   @override
   State<ShaderEditor> createState() => _ShaderEditorState();
 }
 
 class _ShaderEditorState extends State<ShaderEditor> {
-  late String _source =
+  final _savedShaders = GlobalKey<SavedShadersState>();
+  late final _initialSource =
       widget.store.current.shader ?? shaderExamples.values.first;
+  late String _source = widget.initialSession?.source ?? _initialSource;
   late final _text = TextEditingController(text: _source);
   Timer? _debounce;
   String? _compileError;
@@ -48,8 +52,8 @@ class _ShaderEditorState extends State<ShaderEditor> {
   bool _previewEnabled = true;
   bool _compiling = true;
   bool _closing = false;
-  bool _savingLibrary = false;
-  bool get _busy => _closing || _savingLibrary;
+  Completer<void>? _libraryWrite;
+  bool get _busy => _closing || _libraryWrite != null;
 
   @override
   void initState() {
@@ -94,18 +98,70 @@ class _ShaderEditorState extends State<ShaderEditor> {
     });
   }
 
-  Future<void> _cancel() async {
-    if (_busy) return;
-    _closing = true;
-    widget.closePreview();
-    await widget.window.quit();
+  void _librarySaving(bool saving) {
+    setState(() {
+      if (saving) {
+        _libraryWrite = Completer<void>();
+      } else {
+        _libraryWrite?.complete();
+        _libraryWrite = null;
+      }
+    });
   }
 
-  Future<void> _apply(String? source) async {
-    if (_busy) return;
+  Future<void> _cancel() => _close();
+
+  Future<void> _apply(String? source) => _close(apply: true, shader: source);
+
+  Future<bool> _rememberSession() async {
+    try {
+      // The preview source may still be waiting for its compile debounce.
+      await widget.library.saveSession((
+        selected: _savedShaders.currentState?.selected,
+        source: _text.text,
+      ));
+      return true;
+    } catch (error) {
+      final context = _savedShaders.currentContext;
+      if (context == null || !context.mounted) return false;
+      return await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Could not remember your edits'),
+              content: Text(
+                'These edits may be lost when you close the editor.\n\n$error',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Keep editing'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Continue anyway'),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+    }
+  }
+
+  Future<void> _close({bool apply = false, String? shader}) async {
+    if (_closing) return;
     setState(() => _closing = true);
     try {
-      await widget.store.save(widget.store.current.withShader(source));
+      // A library write can change the selected name before close.
+      final write = _libraryWrite;
+      if (write != null) await write.future;
+      if (!mounted) return;
+      if (!await _rememberSession()) {
+        if (mounted) setState(() => _closing = false);
+        return;
+      }
+      if (apply) {
+        await widget.store.save(widget.store.current.withShader(shader));
+      }
       widget.closePreview();
       await widget.window.quit();
     } catch (e) {
@@ -165,9 +221,10 @@ class _ShaderEditorState extends State<ShaderEditor> {
           ),
         ),
         SwitchListTile(
-          contentPadding: EdgeInsets.zero,
+          contentPadding: EdgeInsets.symmetric(horizontal: 8),
           dense: true,
-          title: const Text('Enable preview'),
+          visualDensity: VisualDensity.compact,
+          title: const Text('Enable preview', style: TextStyle(fontSize: 12)),
           activeThumbColor: accent,
           value: _previewEnabled,
           onChanged: (enabled) => setState(() => _previewEnabled = enabled),
@@ -334,7 +391,16 @@ class _ShaderEditorState extends State<ShaderEditor> {
       scaffoldBackgroundColor: panel,
     ),
     home: CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cancel},
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): _cancel,
+        const SingleActivator(
+          LogicalKeyboardKey.keyS,
+          control: true,
+          includeRepeats: false,
+        ): () {
+          if (!_busy) _savedShaders.currentState?.saveSelected();
+        },
+      },
       child: Scaffold(
         body: Padding(
           padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
@@ -350,11 +416,13 @@ class _ShaderEditorState extends State<ShaderEditor> {
                   SizedBox(
                     width: (bounds.maxWidth * 0.21).clamp(190.0, 300.0),
                     child: SavedShaders(
+                      key: _savedShaders,
                       store: widget.library,
-                      source: _text.text,
+                      initialSelection: widget.initialSession?.selected,
+                      initialSource: _initialSource,
+                      code: _text,
                       enabled: !_busy,
-                      onSaving: (value) =>
-                          setState(() => _savingLibrary = value),
+                      onSaving: _librarySaving,
                       onLoad: _loadSource,
                     ),
                   ),

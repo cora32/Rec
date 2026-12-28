@@ -35,6 +35,30 @@ void main() {
     await expectLater(library.load(), throwsFormatException);
   });
 
+  test(
+    'editor session round trips unsaved code separately from named shaders',
+    () async {
+      final root = await Directory.systemTemp.createTemp('rec-session-');
+      addTearDown(() => root.delete(recursive: true));
+      final file = File('${root.path}/Rec/shaders.json');
+      final library = ShaderLibraryStore(file);
+      expect(await library.loadSession(), isNull);
+      await library.save({'Wave': 'original'});
+      const draft = (selected: 'Wave', source: '// draft\n\tunfinished(');
+      await library.saveSession(draft);
+      expect(await ShaderLibraryStore(file).loadSession(), draft);
+      await library.saveSession((selected: null, source: ''));
+      expect(await ShaderLibraryStore(file).loadSession(), (
+        selected: null,
+        source: '',
+      ));
+      await File('${file.parent.path}/shader-session.json')
+          .writeAsString('invalid');
+      expect(await library.loadSession(), isNull);
+      expect(await library.load(), {'Wave': 'original'});
+    },
+  );
+
   const screen = Pixel(1920, 1080);
   const region = CaptureRegion(120, 210, 960, 540);
   const commands = FFmpegCommandBuilder(RecordingConfig(executable: 'ffmpeg'));
