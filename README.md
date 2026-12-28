@@ -26,6 +26,8 @@ The selector uses physical coordinates and rounds dimensions down to even number
 
 Click **Shaders** beside the configuration gear. The selector hides while the editor is open. The left pane previews the primary display, with the editor excluded from capture. On the right, edit the GLSL or load **Monochrome**, **Scanlines**, or **Original** from **Examples**. Rec recompiles after a short typing pause. If compilation fails, the last working preview stays visible and the compiler message appears below the code.
 
+In the code field, **Tab** inserts a tab at the caret or indents the selected lines. **Shift+Tab** removes one level of indentation, including four-space indentation in examples.
+
 **Apply** saves the code with your preferences and returns to selection. **Cancel**, **Esc**, and closing the editor discard edits. To return to normal recording, reopen **Shaders** and click **Disable shader**. The **Original** example is a pass-through shader and still runs the export step.
 
 During recording, the selection stays interactive. The processed preview follows the region on its right, then uses another free edge if necessary. It hides when there is no room and freezes while paused. Preview frames are limited to 640 × 360 at 15 fps. After **Stop**, the toolbar shows the amount of video rendered. The saved WebM uses the full selected resolution at 30 fps. Rendering adds a second VP8 encode, so saving takes longer and colors can differ slightly from the preview. If rendering fails, Rec keeps the original clips in the session folder.

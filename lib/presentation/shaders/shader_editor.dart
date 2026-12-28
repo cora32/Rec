@@ -7,6 +7,7 @@ import '../../infrastructure/settings_store.dart';
 import '../../infrastructure/window_service.dart';
 import '../selection/selection_painter.dart';
 import 'examples.dart';
+import 'indentation.dart';
 
 /// Reporting the source with the compiler result prevents an older edit
 /// from enabling Apply while a newer version is still compiling.
@@ -59,6 +60,14 @@ class _ShaderEditorState extends State<ShaderEditor> {
         _compileError = null;
       });
     });
+  }
+
+  void _indent({required bool outdent}) {
+    if (_closing) return;
+    final updated = indentShader(_text.value, outdent: outdent);
+    if (updated.text == _text.text) return;
+    _text.value = updated;
+    _edit(updated.text);
   }
 
   void _compiled(String source, String? error) {
@@ -196,31 +205,39 @@ class _ShaderEditorState extends State<ShaderEditor> {
           ],
         ),
         Expanded(
-          child: TextField(
-            controller: _text,
-            expands: true,
-            minLines: null,
-            maxLines: null,
-            onChanged: _edit,
-            autofocus: true,
-            readOnly: _closing,
-            smartDashesType: SmartDashesType.disabled,
-            smartQuotesType: SmartQuotesType.disabled,
-            autocorrect: false,
-            enableSuggestions: false,
-            textAlignVertical: TextAlignVertical.top,
-            style: const TextStyle(
-              fontFamily: 'Consolas',
-              fontSize: 14,
-              height: 1.5,
-            ),
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: const Color(0xFF080D11),
-              hintText: 'Write a mainImage function…',
-              contentPadding: const EdgeInsets.all(16),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.tab): () =>
+                  _indent(outdent: false),
+              const SingleActivator(LogicalKeyboardKey.tab, shift: true): () =>
+                  _indent(outdent: true),
+            },
+            child: TextField(
+              controller: _text,
+              expands: true,
+              minLines: null,
+              maxLines: null,
+              onChanged: _edit,
+              autofocus: true,
+              readOnly: _closing,
+              smartDashesType: SmartDashesType.disabled,
+              smartQuotesType: SmartQuotesType.disabled,
+              autocorrect: false,
+              enableSuggestions: false,
+              textAlignVertical: TextAlignVertical.top,
+              style: const TextStyle(
+                fontFamily: 'Consolas',
+                fontSize: 14,
+                height: 1.5,
+              ),
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: const Color(0xFF080D11),
+                hintText: 'Write a mainImage function…',
+                contentPadding: const EdgeInsets.all(16),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
             ),
           ),

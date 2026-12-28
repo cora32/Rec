@@ -404,6 +404,51 @@ void main() {
     },
   );
 
+  testWidgets('Tab edits code without moving focus and updates the preview', (
+    tester,
+  ) async {
+    late String compiled;
+    await tester.pumpWidget(
+      ShaderEditor(
+        store: _EditorStore(),
+        window: window,
+        closePreview: () {},
+        buildPreview: (source, onCompiled) {
+          compiled = source;
+          return const SizedBox();
+        },
+      ),
+    );
+    final code = find.byType(EditableText).first;
+    await tester.enterText(code, 'ab');
+    final field = tester.widget<EditableText>(code);
+    field.controller.selection = const TextSelection.collapsed(offset: 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump(const Duration(milliseconds: 401));
+    expect(field.focusNode.hasFocus, isTrue);
+    expect(field.controller.text, 'a\tb');
+    expect(field.controller.selection.extentOffset, 2);
+    expect(compiled, 'a\tb');
+
+    await tester.enterText(code, 'a\nb\nc');
+    field.controller.selection = const TextSelection(
+      baseOffset: 4,
+      extentOffset: 0,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    expect(field.controller.text, '\ta\n\tb\nc');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(field.controller.text, 'a\nb\nc');
+    expect(
+      field.controller.selection,
+      const TextSelection(baseOffset: 4, extentOffset: 0),
+    );
+    expect(field.focusNode.hasFocus, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('shader editor applies only the latest successful compile', (
     tester,
   ) async {
