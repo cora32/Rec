@@ -3,9 +3,11 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rec/domain/audio_capture_source.dart';
 import 'package:rec/domain/capture_region.dart';
 import 'package:rec/domain/preview_frame.dart';
 import 'package:rec/domain/recording_config.dart';
+import 'package:rec/infrastructure/capture/windows/ddagrab_video_source.dart';
 import 'package:rec/infrastructure/recording/ffmpeg_command_builder.dart';
 import 'package:rec/infrastructure/recording_storage.dart';
 import 'package:rec/infrastructure/settings_store.dart';
@@ -61,7 +63,10 @@ void main() {
 
   const screen = Pixel(1920, 1080);
   const region = CaptureRegion(120, 210, 960, 540);
-  const commands = FFmpegCommandBuilder(RecordingConfig(executable: 'ffmpeg'));
+  const commands = FFmpegCommandBuilder(
+    RecordingConfig(executable: 'ffmpeg'),
+    videoSource: DdagrabVideoSource(),
+  );
 
   test('raw frame parser preserves split pixels and adjacent frames', () async {
     final frames = await rgbaFrames(
@@ -111,7 +116,7 @@ void main() {
       region,
       4567,
       'part.webm',
-      audioPipe: 'audio-input',
+      audio: const AudioInput(['-i', 'audio-input']),
       preview: const Pixel(320, 180),
     );
     expect(

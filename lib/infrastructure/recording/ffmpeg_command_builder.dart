@@ -1,9 +1,12 @@
+import '../../domain/audio_capture_source.dart';
 import '../../domain/capture_region.dart';
 import '../../domain/preview_frame.dart';
 import '../../domain/recording_config.dart';
+import '../../domain/video_capture_source.dart';
 
 class FFmpegCommandBuilder {
-  const FFmpegCommandBuilder(this.config);
+  const FFmpegCommandBuilder(this.config, {required this.videoSource});
+  final VideoCaptureSource videoSource;
   final RecordingConfig config;
 
   static const _common = [
@@ -15,8 +18,11 @@ class FFmpegCommandBuilder {
   ];
   static const cropName = 'crop@region';
 
-  String _desktop(int fps) =>
-      'ddagrab=output_idx=0:framerate=$fps:draw_mouse=1,hwdownload,format=bgra';
+  // A filter source consumes no input index. A device is always input 0,
+  // so an optional audio device follows it at index 1.
+  String _desktop(VideoInput video) => video.filter == null
+      ? '[0:v:0]format=bgra'
+      : '${video.filter},format=bgra';
 
   String _scale(Pixel size) =>
       'scale=${size.x}:${size.y}:flags=fast_bilinear,format=rgba';
@@ -34,26 +40,31 @@ class FFmpegCommandBuilder {
     'pipe:1',
   ];
 
-  List<String> desktopPreview(Pixel size) => [
-    ..._common,
-    '-stdin',
-    '-filter_complex',
-    '${_desktop(previewFps)},${_scale(size)}',
-    ..._rawOutput,
-  ];
+  List<String> desktopPreview(Pixel size) {
+    final video = videoSource.input(previewFps);
+    return [
+      ..._common,
+      '-stdin',
+      ...video.arguments,
+      '-filter_complex',
+      '${_desktop(video)},${_scale(size)}',
+      ..._rawOutput,
+    ];
+  }
 
   List<String> record(
     CaptureRegion region,
     int port,
     String path, {
     Pixel? preview,
-    String? audioPipe,
+    AudioInput? audio,
     VideoQuality quality = const VideoQuality(),
   }) {
     // Split after the movable crop. Both outputs follow the same ZMQ
     // commands, and only the preview pays for RGBA scaling.
+    final video = videoSource.input(config.fps);
     final crop =
-        '${_desktop(config.fps)},'
+        '${_desktop(video)},'
         "zmq=b='tcp\\://127.0.0.1\\:$port',"
         '$cropName=${region.width}:${region.height}:${region.x}:${region.y}';
     final graph = preview == null
@@ -63,28 +74,16 @@ class FFmpegCommandBuilder {
     return [
       ..._common,
       '-stdin',
-      if (audioPipe != null) ...[
-        '-probesize',
-        '32',
-        '-analyzeduration',
-        '1',
-        '-f',
-        's16le',
-        '-ar',
-        '48000',
-        '-ac',
-        '2',
-        '-i',
-        audioPipe,
-      ],
+      ...video.arguments,
+      ...?audio?.arguments,
       if (preview == null) ...['-stats_period', '0.1', '-progress', 'pipe:1'],
       '-filter_complex',
       graph,
       '-map',
       '[video]',
-      if (audioPipe != null) ...[
+      if (audio != null) ...[
         '-map',
-        '0:a:0',
+        video.filter == null ? '1:a:0' : '0:a:0',
         '-c:a',
         'libopus',
         // A graceful stop can leave buffered packets on one stream.

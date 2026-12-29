@@ -4,16 +4,15 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../../../domain/audio_capture_source.dart';
+
 /// One loopback source per segment. Only the PCM stream goes to FFmpeg,
 /// leaving its stdin free for the recorder's graceful 'q' shutdown.
-class SystemAudio {
-  SystemAudio(this.pipe, this.failure, this.close);
+class WasapiAudioSource implements AudioCaptureSource {
+  const WasapiAudioSource();
 
-  final String pipe;
-  final Future<String?> failure;
-  final Future<void> Function() close;
-
-  static Future<SystemAudio> start() async {
+  @override
+  Future<AudioInput> open() async {
     final helper = p.join(
       p.dirname(Platform.resolvedExecutable),
       'rec_audio.exe',
@@ -46,7 +45,24 @@ class SystemAudio {
           .transform(const LineSplitter())
           .first
           .timeout(const Duration(seconds: 5));
-      return SystemAudio(pipe, failure, close);
+      return AudioInput(
+        [
+          '-probesize',
+          '32',
+          '-analyzeduration',
+          '1',
+          '-f',
+          's16le',
+          '-ar',
+          '48000',
+          '-ac',
+          '2',
+          '-i',
+          pipe,
+        ],
+        failure: failure,
+        close: close,
+      );
     } on TimeoutException {
       await close();
       throw StateError('Timed out opening the Windows playback device.');

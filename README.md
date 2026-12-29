@@ -112,6 +112,10 @@ applying changes.
 
 `main.dart` registers the production dependencies with GetIt. The controller accepts dependencies through its constructor so tests can use fakes.
 
+The recorder and shader editor share a `VideoCaptureSource`. It supplies a filter or one FFmpeg input device at the requested frame rate. When **Record audio** is enabled, the recorder opens an `AudioCaptureSource` for each segment and releases it when that segment ends. A direct audio input only needs FFmpeg arguments. A source that starts a helper also supplies cleanup and failure reporting.
+
+The Windows implementations live in `lib/infrastructure/capture/windows`. GetIt wires `DdagrabVideoSource` and `WasapiAudioSource` into the shared pipeline. The integration check substitutes generated video and audio through the same interfaces, so it never needs access to a desktop or playback device.
+
 - **domain** defines physical capture geometry, encoding configuration, and the recorder contract.
 - **application** uses a Cubit to coordinate selection, startup, recording, pause, saving, and exit. The toolbar timer stops during pauses.
 - **presentation** paints the translucent selection mask and renders the toolbar in the same Flutter window.
@@ -120,7 +124,7 @@ applying changes.
 - **rec_audio.exe** captures the default playback device through WASAPI loopback. It sends 48 kHz stereo PCM to FFmpeg over a local named pipe and fills idle periods with silence. Each WebM segment contains its own Opus track when enabled. Joining and shader export copy the compressed audio directly.
 - **windows/runner** implements a small method channel for the cursor, window placement and shutdown. A Win32 window region cuts out the recording interior so applications under it continue to receive input.
 
-FFmpeg uses `ddagrab → hwdownload → BGRA → zmq → crop → YUV420P → libvpx`. Every frame crosses from the GPU to system memory before cropping. Large displays increase capture bandwidth even for small crops. Only the crop is encoded. Live moves keep the process running. FFmpeg receives `q` to finish a segment before pause or stop.
+On Windows, FFmpeg uses `ddagrab → hwdownload → BGRA → zmq → crop → YUV420P → libvpx`. Every frame crosses from the GPU to system memory before cropping. Large displays increase capture bandwidth even for small crops. Only the crop is encoded. Live moves keep the process running. FFmpeg receives `q` to finish a segment before pause or stop.
 
 With a shader active, FFmpeg splits the video immediately after the movable crop. The original segment is encoded as usual. A second output feeds the preview, which skips frames when rendering falls behind. On save, FFmpeg decodes the segment manifest into the shader worker and a second FFmpeg process encodes the result. Full-resolution raw frames stay in pipes. The editor runs in a second instance of Rec with the `--shader-editor` flag.
 

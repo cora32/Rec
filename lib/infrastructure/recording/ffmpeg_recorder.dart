@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:dartzmq/dartzmq.dart';
 
+import '../../domain/audio_capture_source.dart';
 import '../../domain/capture_region.dart';
 import '../../domain/preview_frame.dart';
 import '../../domain/recording_config.dart';
@@ -14,11 +15,10 @@ import '../shaders/shader_export.dart';
 import '../shaders/shader_process.dart';
 import 'crop_client.dart';
 import 'ffmpeg_command_builder.dart';
-import 'system_audio.dart';
 
 class FFmpegRecorder implements ScreenRecorder {
-  FFmpegRecorder(this.commands, {this.startAudio = SystemAudio.start});
-  final Future<SystemAudio> Function() startAudio;
+  FFmpegRecorder(this.commands, {required this.audioSource});
+  final AudioCaptureSource audioSource;
   @override
   RecordingConfig get config => commands.config;
   final FFmpegCommandBuilder commands;
@@ -62,9 +62,9 @@ class FFmpegRecorder implements ScreenRecorder {
         ? null
         : previewSize(region.width, region.height);
     late Process process;
-    SystemAudio? audio;
+    AudioInput? audio;
     try {
-      if (_settings.recordAudio) audio = await startAudio();
+      if (_settings.recordAudio) audio = await audioSource.open();
       process = await Process.start(
         config.executable,
         commands.record(
@@ -73,7 +73,7 @@ class FFmpegRecorder implements ScreenRecorder {
           file.path,
           preview: size,
           quality: _settings.quality,
-          audioPipe: audio?.pipe,
+          audio: audio,
         ),
         workingDirectory: _storage.root.path,
         environment: _storage.environment,
@@ -194,7 +194,7 @@ class _Segment {
     this.client,
     this.file,
     Pixel? size,
-    SystemAudio? audio,
+    AudioInput? audio,
     void Function(Uint8List) preview,
   ) {
     final progress = size != null
@@ -227,9 +227,9 @@ class _Segment {
         .asFuture<void>();
     var exited = false;
     String? audioError;
-    if (audio != null) {
+    if (audio?.failure case final failure?) {
       unawaited(
-        audio.failure.then((error) async {
+        failure.then((error) async {
           if (exited || error == null) return;
           audioError = error;
           // A disconnected playback device must not silently yield a
