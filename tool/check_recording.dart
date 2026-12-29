@@ -7,6 +7,7 @@ import 'package:rec/domain/preview_frame.dart';
 import 'package:rec/domain/recording_config.dart';
 import 'package:rec/infrastructure/recording/ffmpeg_command_builder.dart';
 import 'package:rec/infrastructure/recording/ffmpeg_recorder.dart';
+import 'package:rec/infrastructure/recording/system_audio.dart';
 import 'package:rec/infrastructure/shaders/desktop_preview.dart';
 import 'package:rec/infrastructure/shaders/shader_process.dart';
 import 'package:rec/presentation/shaders/examples.dart';
@@ -24,8 +25,28 @@ class _TestPattern extends FFmpegCommandBuilder {
     int port,
     String path, {
     Pixel? preview,
+    String? audioPipe,
+    VideoQuality quality = const VideoQuality(),
   }) {
-    return _replaceDesktop(super.record(region, port, path, preview: preview));
+    final args = _replaceDesktop(
+      super.record(
+        region,
+        port,
+        path,
+        preview: preview,
+        quality: quality,
+        audioPipe: audioPipe,
+      ),
+    );
+    if (audioPipe != null) {
+      // Feed deterministic PCM at capture speed without accessing a device.
+      args.insertAll(args.indexOf('-probesize'), [
+        '-re',
+        '-readrate_initial_burst',
+        '0',
+      ]);
+    }
+    return args;
   }
 
   List<String> _replaceDesktop(List<String> args) {
@@ -45,11 +66,31 @@ Future<void> main(List<String> args) async {
   );
   final root = await Directory.systemTemp.createTemp('rec-check-');
   try {
+    await checkUnavailableAudio(config, root);
     await checkRecording(config, root);
+    final pcm = File('${root.path}/tone.pcm');
+    final tone = await Process.run(config.executable, [
+      '-v',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:sample_rate=48000',
+      '-t',
+      '15',
+      '-ac',
+      '2',
+      '-f',
+      's16le',
+      pcm.path,
+    ]);
+    if (tone.exitCode != 0) throw StateError('${tone.stderr}');
+    await checkRecording(config, root, audio: pcm);
     if (args.length > 1) {
       await checkRenderer(config);
       await checkEditorPreview(config);
       await checkRecording(config, root, shader: swap);
+      await checkRecording(config, root, shader: swap, audio: pcm);
       await checkRecording(config, root, shader: swap, single: true);
       await checkFailedExport(config, root);
     }
@@ -167,13 +208,51 @@ Future<void> checkFailedExport(RecordingConfig config, Directory root) async {
   }
 }
 
+Future<void> checkUnavailableAudio(
+  RecordingConfig config,
+  Directory root,
+) async {
+  final recorder = FFmpegRecorder(
+    _TestPattern(config),
+    startAudio: () async => throw StateError('No playback device'),
+  );
+  try {
+    await recorder.start(
+      const CaptureRegion(0, 0, 160, 120),
+      RecordingSettings(
+        recordAudio: true,
+        finished: root.path,
+        segments: root.path,
+      ),
+    );
+    throw StateError('Started without a playback device.');
+  } on StateError catch (e) {
+    if (e.message != 'No playback device' || !await root.list().isEmpty) {
+      rethrow;
+    }
+    stdout.writeln('Verified clean failure when system audio is unavailable.');
+  } finally {
+    await recorder.dispose();
+  }
+}
+
 Future<void> checkRecording(
   RecordingConfig config,
   Directory root, {
   String? shader,
   bool single = false,
+  File? audio,
 }) async {
-  final recorder = FFmpegRecorder(_TestPattern(config));
+  int opened = 0, closed = 0;
+  final recorder = FFmpegRecorder(
+    _TestPattern(config),
+    startAudio: () async {
+      opened++;
+      return SystemAudio(audio!.path, Future.value(null), () async {
+        closed++;
+      });
+    },
+  );
   final errors = <String>[];
   recorder.failures.listen(errors.add);
   var preview = '';
@@ -189,6 +268,7 @@ Future<void> checkRecording(
       red,
       RecordingSettings(
         shader: shader,
+        recordAudio: audio != null,
         finished: root.path,
         segments: root.path,
       ),
@@ -203,6 +283,11 @@ Future<void> checkRecording(
       await wait();
     }
     final path = await recorder.stop();
+    if (opened != closed || opened != (audio == null ? 0 : (single ? 1 : 2))) {
+      throw StateError(
+        'Audio lifecycle mismatch: $opened opened, $closed closed.',
+      );
+    }
     final result = await Process.run(config.executable, [
       '-v',
       'error',
@@ -217,6 +302,36 @@ Future<void> checkRecording(
       '-',
     ], stdoutEncoding: null);
     final pixels = result.stdout as List<int>;
+    if (audio != null) {
+      final decoded = await Process.run(config.executable, [
+        '-v',
+        'error',
+        '-i',
+        path,
+        '-map',
+        '0:a:0',
+        '-ac',
+        '1',
+        '-ar',
+        '48000',
+        '-f',
+        's16le',
+        '-',
+      ], stdoutEncoding: null);
+      final samples = decoded.stdout as Uint8List;
+      final duration = samples.length / (48000 * 2);
+      final videoDuration = pixels.length / (3 * config.fps);
+      if (decoded.exitCode != 0 ||
+          !samples.any((b) => b != 0) ||
+          (duration - videoDuration).abs() > 0.12) {
+        throw StateError(
+          'Unexpected audio: ${duration}s for ${videoDuration}s of video. ${decoded.stderr}',
+        );
+      }
+      stdout.writeln(
+        'Verified Opus audio, ${duration}s for ${videoDuration}s of video.',
+      );
+    }
     String colors = '';
     for (int i = 0; i < pixels.length; i += 3) {
       final current = pixels[i] > pixels[i + 2] ? 'R' : 'B';

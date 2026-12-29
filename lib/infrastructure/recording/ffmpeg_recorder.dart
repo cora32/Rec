@@ -14,9 +14,11 @@ import '../shaders/shader_export.dart';
 import '../shaders/shader_process.dart';
 import 'crop_client.dart';
 import 'ffmpeg_command_builder.dart';
+import 'system_audio.dart';
 
 class FFmpegRecorder implements ScreenRecorder {
-  FFmpegRecorder(this.commands);
+  FFmpegRecorder(this.commands, {this.startAudio = SystemAudio.start});
+  final Future<SystemAudio> Function() startAudio;
   @override
   RecordingConfig get config => commands.config;
   final FFmpegCommandBuilder commands;
@@ -31,7 +33,7 @@ class FFmpegRecorder implements ScreenRecorder {
   final _preview = StreamController<PreviewFrame>.broadcast();
   final _progress = StreamController<int>.broadcast();
   late CaptureRegion _region;
-  String? _shader;
+  late RecordingSettings _settings;
   int _previewIndex = 0;
 
   @override
@@ -43,7 +45,7 @@ class FFmpegRecorder implements ScreenRecorder {
   Future<void> start(CaptureRegion region, RecordingSettings settings) async {
     _storage = await RecordingStorage.create(settings);
     _region = region;
-    _shader = settings.shader;
+    _settings = settings;
     _previewIndex = 0;
     await resume(region);
   }
@@ -56,25 +58,46 @@ class FFmpegRecorder implements ScreenRecorder {
     await listener.close();
     final file = _storage.next;
     final client = CropClient(_context ??= ZContext(), port);
-    final size = _shader == null
+    final size = _settings.shader == null
         ? null
         : previewSize(region.width, region.height);
     late Process process;
+    SystemAudio? audio;
     try {
+      if (_settings.recordAudio) audio = await startAudio();
       process = await Process.start(
         config.executable,
-        commands.record(region, port, file.path, preview: size),
+        commands.record(
+          region,
+          port,
+          file.path,
+          preview: size,
+          quality: _settings.quality,
+          audioPipe: audio?.pipe,
+        ),
         workingDirectory: _storage.root.path,
         environment: _storage.environment,
       );
     } catch (_) {
       client.close();
+      await audio?.close();
+      // No FFmpeg process was started. Preserve clips from earlier pauses.
+      if (_storage.parts.isEmpty) await _storage.discard();
       rethrow;
     }
-    final segment = _active = _Segment(process, client, file, size, (pixels) {
+    void publishPreview(Uint8List pixels) {
       final index = _previewIndex++ * config.fps ~/ previewFps;
       _preview.add(PreviewFrame(pixels, index));
-    });
+    }
+
+    final segment = _active = _Segment(
+      process,
+      client,
+      file,
+      size,
+      audio,
+      publishPreview,
+    );
     try {
       await segment.ready.future.timeout(const Duration(seconds: 12));
       await client.move(region);
@@ -122,13 +145,14 @@ class FFmpegRecorder implements ScreenRecorder {
   Future<String> stop() async {
     if (_active != null) await pause();
     if (_storage.parts.isEmpty) throw StateError('No video frames recorded.');
-    if (_shader case final source?) {
+    if (_settings.shader case final source?) {
       try {
         await exportShader(
           commands: commands,
           storage: _storage,
           region: _region,
           source: source,
+          settings: _settings,
           onProgress: _progress.add,
         );
       } catch (e) {
@@ -148,7 +172,7 @@ class FFmpegRecorder implements ScreenRecorder {
         throw StateError('Cannot join segments: ${result.stderr}');
       }
     }
-    return _storage.publish(processed: _shader != null);
+    return _storage.publish(processed: _settings.shader != null);
   }
 
   @override
@@ -170,6 +194,7 @@ class _Segment {
     this.client,
     this.file,
     Pixel? size,
+    SystemAudio? audio,
     void Function(Uint8List) preview,
   ) {
     final progress = size != null
@@ -200,9 +225,28 @@ class _Segment {
           if (_log.length > 1500) _log = _log.substring(_log.length - 1500);
         })
         .asFuture<void>();
+    var exited = false;
+    String? audioError;
+    if (audio != null) {
+      unawaited(
+        audio.failure.then((error) async {
+          if (exited || error == null) return;
+          audioError = error;
+          // A disconnected playback device must not silently yield a
+          // video-only tail. Ask FFmpeg to finalize the recoverable clip.
+          await _requestStop();
+        }),
+      );
+    }
     // Always drain both pipes, including while waiting for the encoder to exit.
     done = process.exitCode.then((code) async {
+      exited = true;
+      await audio?.close();
       await Future.wait([progress, logs]);
+      if (audioError != null) {
+        _log = audioError!;
+        code = 1;
+      }
       if (!ready.isCompleted) ready.completeError(StateError(failure));
       return code;
     });
@@ -217,14 +261,18 @@ class _Segment {
   String get failure =>
       _log.trim().isEmpty ? 'FFmpeg stopped unexpectedly.' : _log.trim();
 
-  Future<void> finish() async {
-    client.close();
+  Future<void> _requestStop() async {
     try {
       process.stdin.writeln('q');
       await process.stdin.flush();
     } on IOException {
       // Already exited. The process result below has the encoder diagnostics.
     }
+  }
+
+  Future<void> finish() async {
+    client.close();
+    await _requestStop();
     final code = await done.timeout(
       const Duration(seconds: 15),
       onTimeout: () async {

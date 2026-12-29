@@ -1,8 +1,25 @@
 # Rec
 
+<p align="center">
+  <a href="./shader-editor.png">
+    <img src="./shader-editor.png" width="840" alt="Rec shader editor with a live desktop preview, GLSL code and saved shaders">
+  </a>
+</p>
+
+**Rec** is a Windows x64 screen recorder built with Flutter and FFmpeg. Drag to select a region of
+your desktop, then move the frame to follow the action as you record. You can pause and resume as
+often as you like. Rec saves the recording as a single WebM file.
+
+The built-in GLSL editor lets you write and save effects, compare them with the original desktop
+feed, and preview the result beside the recording frame. Rec applies the shader at full resolution
+when you save the video.
+
 [Download the latest Windows x64 ZIP](https://github.com/cora32/Rec/releases/latest/download/Rec-windows-x64.zip) · [Build history](https://github.com/cora32/Rec/actions/workflows/windows.yml)
 
-A Windows x64 desktop recorder built with Flutter. Drag with the left mouse button on the primary display and release to start recording. Press **Esc** during selection to exit.
+## Recording controls
+
+On the primary display, drag with the left mouse button and release to start recording. Press
+**Esc** during selection to exit.
 
 | Control | Behavior |
 | --- | --- |
@@ -18,7 +35,7 @@ Keyboard shortcuts apply while Rec has focus. This keeps typing in the recorded 
 
 Extract the entire ZIP and launch `rec.exe`. Keep the DLLs and the `data` and `tools` folders alongside it. The app uses the bundled FFmpeg executable and dartzmq native library. No global FFmpeg install, PATH change, or elevation is needed. The Windows account must be able to write to the selected folders.
 
-Rec targets Windows 10 version 2004 or newer with Desktop Duplication and the x64 Visual C++ runtime. It assumes the primary monitor is DXGI output 0. Use the primary display and restart after changing display scaling or resolution. Mixed-monitor selection and audio are outside this version.
+Rec targets Windows 10 version 2004 or newer with Desktop Duplication and the x64 Visual C++ runtime. It assumes the primary monitor is DXGI output 0. Use the primary display and restart after changing display scaling or resolution. Selection is limited to the primary monitor.
 
 The selector uses physical coordinates and rounds dimensions down to even numbers, with a 16 × 16 minimum. The toolbar stays above the frame when possible and clamps to the display edge otherwise. Windows capture exclusion keeps the toolbar out of the video on supported desktops. Protected content and secure desktops may be blank or interrupt capture.
 
@@ -75,11 +92,15 @@ folder icon inside each field. **Save** creates missing folders, checks write ac
 preferences in `%LOCALAPPDATA%\Rec\settings.json`. **Cancel** or **Esc** closes the panel without
 applying changes.
 
+**Video quality** ranges from 0 (lowest) to 63 (highest). The default of 31 keeps the original bitrate target. The slider adjusts both VP8 constrained quality and the bitrate budget for each segment and the shader export. The MB/s estimate uses that budget for the full display and includes audio when enabled. Drag a selection to see the estimate for your region. Actual sizes vary with motion and detail.
+
+**Record audio** is off by default. Turn it on to include system sound from the default Windows playback device. This captures all apps playing through that device, including notifications. The microphone is never opened. Pause stops audio and video together. Resume checks the default device again. If the device is unavailable, select a working playback device or turn off audio before recording.
+
 **Open folder after saving** is enabled by default. After **Stop**, Rec returns to selection and asks Windows to open the folder behind the overlay without taking keyboard focus. Press **Esc** to exit Rec and see the folder. **Save and exit** opens the folder normally. Cancellation never opens a folder.
 
 ## Media files
 
-- Finished video defaults to `.\recs\rec-<timestamp>.webm` (VP8, target 30 fps, no audio).
+- Finished video defaults to `.\recs\rec-<timestamp>.webm` (VP8, target 30 fps, optional stereo Opus at 128 kb/s).
 - Each session has its own folder under the temporary segments directory, which defaults to
   `.\recs\segments`. Single segments are renamed directly on the same drive. Cross-drive saves copy
   to a temporary file in the destination before publishing. Multiple segments are joined with FFmpeg
@@ -96,6 +117,7 @@ applying changes.
 - **presentation** paints the translucent selection mask and renders the toolbar in the same Flutter window.
 - **infrastructure** launches FFmpeg, drains progress and error streams, manages segments, and sends live crop coordinates via dartzmq. Two request sockets allow both axes to update concurrently. Requests use an ephemeral IPv4 loopback port per segment. FFmpeg's ZMQ filter accepts unauthenticated commands, so use on a trusted local machine.
 - **native/shader** builds `rec_shader`, an isolated C++ OpenGL worker shared by the editor, recording preview and export. Each worker reads the shader source and RGBA frames from stdin and writes rendered frames to stdout. GLFW provides a hidden context. The renderer also builds for Linux with X11, while the capture and overlay integration currently target Windows.
+- **rec_audio.exe** captures the default playback device through WASAPI loopback. It sends 48 kHz stereo PCM to FFmpeg over a local named pipe and fills idle periods with silence. Each WebM segment contains its own Opus track when enabled. Joining and shader export copy the compressed audio directly.
 - **windows/runner** implements a small method channel for the cursor, window placement and shutdown. A Win32 window region cuts out the recording interior so applications under it continue to receive input.
 
 FFmpeg uses `ddagrab → hwdownload → BGRA → zmq → crop → YUV420P → libvpx`. Every frame crosses from the GPU to system memory before cropping. Large displays increase capture bandwidth even for small crops. Only the crop is encoded. Live moves keep the process running. FFmpeg receives `q` to finish a segment before pause or stop.
@@ -118,11 +140,11 @@ flutter test
 flutter build windows --release
 ```
 
-CMake downloads GLFW 3.4 on the first build and checks its pinned SHA-256 digest. Keep `rec_shader.exe` next to `rec.exe` when distributing the app.
+CMake downloads GLFW 3.4 on the first build and checks its pinned SHA-256 digest. Keep `rec_audio.exe` and `rec_shader.exe` next to `rec.exe` when distributing the app.
 
 The bootstrap script verifies the pinned archive hash and stages [Gyan's FFmpeg 9.1 essentials build](https://www.gyan.dev/ffmpeg/builds/) for CMake. The binary is GPLv3. Its license, configuration and source reference are included in `tools\ffmpeg`. Review the source distribution requirements before publishing binaries.
 
-For the media integration check, run the following from the project root after building. It uses a generated test pattern, checks plain and shader exports across crop changes and a pause, tests the editor examples and verifies recovery after a failed export. The test removes its temporary directory afterward.
+For the media integration check, run the following from the project root after building. It uses a generated test pattern and test tone, checks plain and shader exports with and without audio across crop changes and a pause, tests the editor examples and verifies recovery after a failed export. The test removes its temporary directory afterward.
 
 ```powershell
 $env:Path = "$(Resolve-Path build\windows\x64\runner\Release);$env:Path"

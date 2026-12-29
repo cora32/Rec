@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Icons, TextFormField;
+import 'package:material_ui/material_ui.dart' show Icons, Slider, TextFormField;
 import 'package:rec/app.dart';
 import 'package:rec/application/recording_controller.dart';
 import 'package:rec/application/recording_state.dart';
@@ -385,6 +385,8 @@ void main() {
       expect(find.text('Finished recordings'), findsOneWidget);
       expect(find.text('Temporary segments'), findsOneWidget);
       await tester.enterText(find.byType(EditableText).first, 'relative');
+      await tester.ensureVisible(find.text('Save'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(find.text('Enter an absolute folder path'), findsOneWidget);
@@ -395,6 +397,47 @@ void main() {
       expect(recorder.calls, isEmpty);
     },
   );
+
+  testWidgets('system audio is opt-in, adds to the estimate and persists', (
+    tester,
+  ) async {
+    final store = _EditorStore();
+    final configured = RecordingController(recorder, window, screen, 1, store);
+    await tester.pumpWidget(RecApp(configured));
+    await tester.tap(find.byTooltip('Configuration'));
+    await tester.pumpAndSettle();
+    final rate = find.textContaining('MB/s');
+    final before = tester.widget<Text>(rate).data;
+    await tester.tap(find.text('Record audio'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(rate).data, isNot(before));
+    expect(store.current.recordAudio, isFalse);
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(store.current.recordAudio, isTrue);
+  });
+
+  testWidgets('quality updates the estimate and persists on Save', (
+    tester,
+  ) async {
+    final store = _EditorStore();
+    final configured = RecordingController(recorder, window, screen, 1, store);
+    await tester.pumpWidget(RecApp(configured));
+    await tester.tap(find.byTooltip('Configuration'));
+    await tester.pumpAndSettle();
+    final slider = find.byType(Slider);
+    final estimate = find.textContaining('MB/s');
+    final before = tester.widget<Text>(estimate).data;
+    await tester.drag(slider, const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(estimate).data, isNot(before));
+    expect(store.saved, isNull);
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(store.saved!.quality.level, 63);
+  });
 
   testWidgets('left drag, release, pause, resume, stop and select again', (
     tester,

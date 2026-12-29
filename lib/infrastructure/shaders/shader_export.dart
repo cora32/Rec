@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../domain/capture_region.dart';
+import '../../domain/recording_config.dart';
 import '../recording/ffmpeg_command_builder.dart';
 import '../recording_storage.dart';
 import 'shader_process.dart';
@@ -14,6 +15,7 @@ Future<void> exportShader({
   required RecordingStorage storage,
   required CaptureRegion region,
   required String source,
+  required RecordingSettings settings,
   required void Function(int) onProgress,
 }) async {
   final manifest = await storage.manifest();
@@ -43,7 +45,14 @@ Future<void> exportShader({
   }
 
   try {
-    final encoder = await ffmpeg(commands.encode(region, storage.staging.path));
+    final encoder = await ffmpeg(
+      commands.encode(
+        region,
+        storage.staging.path,
+        settings.quality,
+        audioManifest: settings.recordAudio ? manifest.path : null,
+      ),
+    );
     final decoder = await ffmpeg(commands.decode(manifest.path));
     final bytesPerFrame = region.width * region.height * 4;
     int bytes = 0, frames = 0;
