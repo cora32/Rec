@@ -15,7 +15,7 @@ Future<void> exportShader({
   required RecordingStorage storage,
   required CaptureRegion region,
   required String source,
-  required VideoQuality quality,
+  required RecordingSettings settings,
   required void Function(int) onProgress,
 }) async {
   final manifest = await storage.manifest();
@@ -46,7 +46,12 @@ Future<void> exportShader({
 
   try {
     final encoder = await ffmpeg(
-      commands.encode(region, storage.staging.path, quality),
+      commands.encode(
+        region,
+        storage.staging.path,
+        settings.quality,
+        audioManifest: settings.recordAudio ? manifest.path : null,
+      ),
     );
     final decoder = await ffmpeg(commands.decode(manifest.path));
     final bytesPerFrame = region.width * region.height * 4;

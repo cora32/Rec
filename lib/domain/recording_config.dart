@@ -42,6 +42,7 @@ class RecordingSettings {
   RecordingSettings({
     String? finished,
     this.autoOpen = true,
+    this.recordAudio = false,
     this.quality = const VideoQuality(),
     this.shader,
     String? segments,
@@ -51,7 +52,9 @@ class RecordingSettings {
            p.join(File(Platform.resolvedExecutable).parent.path, 'segments');
   final String finished;
   final String segments;
+  static const audioBitrate = 128000;
   final bool autoOpen;
+  final bool recordAudio;
   final VideoQuality quality;
   final String? shader;
 
@@ -59,6 +62,7 @@ class RecordingSettings {
     finished: finished,
     segments: segments,
     autoOpen: autoOpen,
+    recordAudio: recordAudio,
     quality: quality,
     shader: source,
   );

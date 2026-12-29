@@ -102,6 +102,63 @@ void main() {
     }
   });
 
+  test('audio is opt-in and stays out of preview and shader pixels', () {
+    expect(RecordingSettings().recordAudio, isFalse);
+    final silent = commands.record(region, 4567, 'part.webm');
+    expect(silent, contains('-an'));
+    expect(silent, isNot(contains('libopus')));
+    final args = commands.record(
+      region,
+      4567,
+      'part.webm',
+      audioPipe: 'audio-input',
+      preview: const Pixel(320, 180),
+    );
+    expect(
+      args,
+      containsAllInOrder([
+        '-i',
+        'audio-input',
+        '-map',
+        '[video]',
+        '-map',
+        '0:a:0',
+        '-c:a',
+        'libopus',
+        '-b:a',
+        '128000',
+        'part.webm',
+        '-map',
+        '[preview]',
+        '-an',
+        'rawvideo',
+      ]),
+    );
+    expect(commands.decode('clips'), contains('-an'));
+    final export = commands.encode(
+      region,
+      'out.webm',
+      const VideoQuality(),
+      audioManifest: 'clips',
+    );
+    expect(
+      export,
+      containsAllInOrder([
+        '-i',
+        'pipe:0',
+        '-i',
+        'clips',
+        '-map',
+        '0:v:0',
+        '-map',
+        '1:a:0',
+        '-c:a',
+        'copy',
+        'out.webm',
+      ]),
+    );
+  });
+
   test('preview is bounded, preserves aspect ratio and never upscales', () {
     expect(previewSize(3840, 2160), const Pixel(640, 360));
     expect(previewSize(1080, 1920), const Pixel(203, 360));

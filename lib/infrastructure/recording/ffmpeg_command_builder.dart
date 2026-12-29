@@ -47,6 +47,7 @@ class FFmpegCommandBuilder {
     int port,
     String path, {
     Pixel? preview,
+    String? audioPipe,
     VideoQuality quality = const VideoQuality(),
   }) {
     // Split after the movable crop. Both outputs follow the same ZMQ
@@ -56,16 +57,43 @@ class FFmpegCommandBuilder {
         "zmq=b='tcp\\://127.0.0.1\\:$port',"
         '$cropName=${region.width}:${region.height}:${region.x}:${region.y}';
     final graph = preview == null
-        ? '$crop,format=yuv420p'
+        ? '$crop,format=yuv420p[video]'
         : '$crop,split=2[full][small];[full]format=yuv420p[video];'
               '[small]fps=$previewFps,${_scale(preview)}[preview]';
     return [
       ..._common,
       '-stdin',
+      if (audioPipe != null) ...[
+        '-probesize',
+        '32',
+        '-analyzeduration',
+        '1',
+        '-f',
+        's16le',
+        '-ar',
+        '48000',
+        '-ac',
+        '2',
+        '-i',
+        audioPipe,
+      ],
       if (preview == null) ...['-stats_period', '0.1', '-progress', 'pipe:1'],
       '-filter_complex',
       graph,
-      if (preview != null) ...['-map', '[video]'],
+      '-map',
+      '[video]',
+      if (audioPipe != null) ...[
+        '-map',
+        '0:a:0',
+        '-c:a',
+        'libopus',
+        // A graceful stop can leave buffered packets on one stream.
+        // Trim each part before concatenation to avoid gaps after pauses.
+        '-shortest',
+        '-b:a',
+        '${RecordingSettings.audioBitrate}',
+      ] else
+        '-an',
       ..._encode(region, path, quality),
       if (preview != null) ...['-map', '[preview]', ..._rawOutput],
     ];
@@ -78,7 +106,6 @@ class FFmpegCommandBuilder {
   ) {
     final bitrate = quality.bitrate(region.width, region.height, config.fps);
     return [
-      '-an',
       '-c:v',
       'libvpx',
       '-pix_fmt',
@@ -109,9 +136,7 @@ class FFmpegCommandBuilder {
     ];
   }
 
-  List<String> _concat(String manifest) => [
-    ..._common,
-    '-nostdin',
+  List<String> _concatInput(String manifest) => [
     '-f',
     'concat',
     '-safe',
@@ -121,7 +146,9 @@ class FFmpegCommandBuilder {
   ];
 
   List<String> join(String manifest, String output) => [
-    ..._concat(manifest),
+    ..._common,
+    '-nostdin',
+    ..._concatInput(manifest),
     '-c',
     'copy',
     '-f',
@@ -130,7 +157,9 @@ class FFmpegCommandBuilder {
   ];
 
   List<String> decode(String manifest) => [
-    ..._concat(manifest),
+    ..._common,
+    '-nostdin',
+    ..._concatInput(manifest),
     '-xerror',
     '-vf',
     'fps=${config.fps}',
@@ -140,8 +169,9 @@ class FFmpegCommandBuilder {
   List<String> encode(
     CaptureRegion region,
     String output,
-    VideoQuality quality,
-  ) => [
+    VideoQuality quality, {
+    String? audioManifest,
+  }) => [
     ..._common,
     '-nostdin',
     '-f',
@@ -154,6 +184,18 @@ class FFmpegCommandBuilder {
     '${config.fps}',
     '-i',
     'pipe:0',
+    // The renderer only sees RGBA. Remux the original Opus packets alongside
+    // its output without re-encoding them or adding a temporary audio file.
+    if (audioManifest != null) ...[
+      ..._concatInput(audioManifest),
+      '-map',
+      '0:v:0',
+      '-map',
+      '1:a:0',
+      '-c:a',
+      'copy',
+    ] else
+      '-an',
     ..._encode(region, output, quality),
   ];
 }

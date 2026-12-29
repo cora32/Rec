@@ -28,6 +28,7 @@ class SettingsStore {
               _ => null,
             },
             autoOpen: data['autoOpen'] != false,
+            recordAudio: data['recordAudio'] == true,
             quality: switch (data['videoQuality']) {
               int level when level >= 0 && level <= VideoQuality.maxLevel =>
                 VideoQuality(level),
@@ -59,6 +60,7 @@ class SettingsStore {
         'finished': settings.finished,
         'segments': settings.segments,
         'autoOpen': settings.autoOpen,
+        'recordAudio': settings.recordAudio,
         'videoQuality': settings.quality.level,
         if (settings.shader != null) 'shader': settings.shader,
       }),

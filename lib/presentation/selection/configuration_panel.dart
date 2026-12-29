@@ -10,8 +10,15 @@ import '../../domain/recording_config.dart';
 import '../../infrastructure/settings_store.dart';
 import 'selection_painter.dart';
 
-String estimatedRate(VideoQuality quality, int width, int height, int fps) {
-  final rate = quality.bitrate(width, height, fps) / 8000000;
+String estimatedRate(
+  VideoQuality quality,
+  int width,
+  int height,
+  int fps, {
+  required bool recordAudio,
+}) {
+  final audio = recordAudio ? RecordingSettings.audioBitrate : 0;
+  final rate = (quality.bitrate(width, height, fps) + audio) / 8000000;
   return '≈ ${rate.toStringAsFixed(rate < 0.1 ? 3 : 2)} MB/s';
 }
 
@@ -42,6 +49,7 @@ class _ConfigurationPanelState extends State<ConfigurationPanel> {
   late final _segments = TextEditingController(
     text: widget.store.current.segments,
   );
+  late bool _recordAudio = widget.store.current.recordAudio;
   late bool _autoOpen = widget.store.current.autoOpen;
   late VideoQuality _quality = widget.store.current.quality;
   bool _busy = false;
@@ -79,6 +87,7 @@ class _ConfigurationPanelState extends State<ConfigurationPanel> {
           finished: p.normalize(_finished.text.trim()),
           segments: p.normalize(_segments.text.trim()),
           autoOpen: _autoOpen,
+          recordAudio: _recordAudio,
           quality: _quality,
           shader: widget.store.current.shader,
         ),
@@ -173,11 +182,23 @@ class _ConfigurationPanelState extends State<ConfigurationPanel> {
                 ],
               ),
               Text(
-                '${estimatedRate(_quality, widget.screen.x, widget.screen.y, widget.fps)} '
+                '${estimatedRate(_quality, widget.screen.x, widget.screen.y, widget.fps, recordAudio: _recordAudio)} '
                 'at ${widget.screen.x} × ${widget.screen.y} · varies with content',
                 style: const TextStyle(fontSize: 13, color: Colors.white70),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Record audio'),
+                subtitle: const Text(
+                  'System sound from the default playback device',
+                ),
+                activeThumbColor: accent,
+                value: _recordAudio,
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _recordAudio = value),
+              ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Open folder after saving'),

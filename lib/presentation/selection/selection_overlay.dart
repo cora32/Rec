@@ -224,6 +224,8 @@ class _RegionOverlayState extends State<RegionOverlay> {
                             selection.width,
                             selection.height,
                             controller.recorder.config.fps,
+                            recordAudio:
+                                controller.settings.current.recordAudio,
                           ),
                           style: const TextStyle(
                             color: Colors.white70,
