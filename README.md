@@ -1,8 +1,25 @@
 # Rec
 
+<p align="center">
+  <a href="./shader-editor.png">
+    <img src="./shader-editor.png" width="840" alt="Rec shader editor with a live desktop preview, GLSL code and saved shaders">
+  </a>
+</p>
+
+**Rec** is a Windows x64 screen recorder built with Flutter and FFmpeg. Drag to select a region of
+your desktop, then move the frame to follow the action as you record. You can pause and resume as
+often as you like. Rec saves the recording as a single WebM file.
+
+The built-in GLSL editor lets you write and save effects, compare them with the original desktop
+feed, and preview the result beside the recording frame. Rec applies the shader at full resolution
+when you save the video.
+
 [Download the latest Windows x64 ZIP](https://github.com/cora32/Rec/releases/latest/download/Rec-windows-x64.zip) · [Build history](https://github.com/cora32/Rec/actions/workflows/windows.yml)
 
-A Windows x64 desktop recorder built with Flutter. Drag with the left mouse button on the primary display and release to start recording. Press **Esc** during selection to exit.
+## Recording controls
+
+On the primary display, drag with the left mouse button and release to start recording. Press
+**Esc** during selection to exit.
 
 | Control | Behavior |
 | --- | --- |
