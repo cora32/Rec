@@ -47,6 +47,7 @@ class FFmpegCommandBuilder {
     int port,
     String path, {
     Pixel? preview,
+    VideoQuality quality = const VideoQuality(),
   }) {
     // Split after the movable crop. Both outputs follow the same ZMQ
     // commands, and only the preview pays for RGBA scaling.
@@ -65,16 +66,17 @@ class FFmpegCommandBuilder {
       '-filter_complex',
       graph,
       if (preview != null) ...['-map', '[video]'],
-      ..._encode(region, path),
+      ..._encode(region, path, quality),
       if (preview != null) ...['-map', '[preview]', ..._rawOutput],
     ];
   }
 
-  List<String> _encode(CaptureRegion region, String path) {
-    final bitrate = (region.width * region.height * config.fps ~/ 14).clamp(
-      500000,
-      36000000,
-    );
+  List<String> _encode(
+    CaptureRegion region,
+    String path,
+    VideoQuality quality,
+  ) {
+    final bitrate = quality.bitrate(region.width, region.height, config.fps);
     return [
       '-an',
       '-c:v',
@@ -89,6 +91,12 @@ class FFmpegCommandBuilder {
       '0',
       '-threads',
       '8',
+      '-qmin',
+      '0',
+      '-qmax',
+      '63',
+      '-crf',
+      '${quality.crf}',
       '-b:v',
       '$bitrate',
       '-g',
@@ -129,7 +137,11 @@ class FFmpegCommandBuilder {
     ..._rawOutput,
   ];
 
-  List<String> encode(CaptureRegion region, String output) => [
+  List<String> encode(
+    CaptureRegion region,
+    String output,
+    VideoQuality quality,
+  ) => [
     ..._common,
     '-nostdin',
     '-f',
@@ -142,6 +154,6 @@ class FFmpegCommandBuilder {
     '${config.fps}',
     '-i',
     'pipe:0',
-    ..._encode(region, output),
+    ..._encode(region, output, quality),
   ];
 }

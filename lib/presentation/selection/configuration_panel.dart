@@ -5,18 +5,28 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../domain/capture_region.dart';
 import '../../domain/recording_config.dart';
 import '../../infrastructure/settings_store.dart';
 import 'selection_painter.dart';
+
+String estimatedRate(VideoQuality quality, int width, int height, int fps) {
+  final rate = quality.bitrate(width, height, fps) / 8000000;
+  return '≈ ${rate.toStringAsFixed(rate < 0.1 ? 3 : 2)} MB/s';
+}
 
 class ConfigurationPanel extends StatefulWidget {
   const ConfigurationPanel({
     super.key,
     required this.store,
+    required this.screen,
+    required this.fps,
     required this.buildLabel,
     required this.onClose,
   });
   final SettingsStore store;
+  final Pixel screen;
+  final int fps;
   final Future<String?> buildLabel;
   final VoidCallback onClose;
 
@@ -33,6 +43,7 @@ class _ConfigurationPanelState extends State<ConfigurationPanel> {
     text: widget.store.current.segments,
   );
   late bool _autoOpen = widget.store.current.autoOpen;
+  late VideoQuality _quality = widget.store.current.quality;
   bool _busy = false;
   String? _error;
 
@@ -68,6 +79,7 @@ class _ConfigurationPanelState extends State<ConfigurationPanel> {
           finished: p.normalize(_finished.text.trim()),
           segments: p.normalize(_segments.text.trim()),
           autoOpen: _autoOpen,
+          quality: _quality,
           shader: widget.store.current.shader,
         ),
       );
@@ -131,6 +143,40 @@ class _ConfigurationPanelState extends State<ConfigurationPanel> {
               _folder('Finished recordings', _finished),
               const SizedBox(height: 18),
               _folder('Temporary segments', _segments),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  const Expanded(child: Text('Video quality')),
+                  Text(
+                    '${_quality.level} / ${VideoQuality.maxLevel}',
+                    style: const TextStyle(color: accent),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  const Text('Lowest'),
+                  Expanded(
+                    child: Slider(
+                      activeColor: accent,
+                      max: VideoQuality.maxLevel.toDouble(),
+                      divisions: VideoQuality.maxLevel,
+                      value: _quality.level.toDouble(),
+                      onChanged: _busy
+                          ? null
+                          : (value) => setState(
+                              () => _quality = VideoQuality(value.round()),
+                            ),
+                    ),
+                  ),
+                  const Text('Highest'),
+                ],
+              ),
+              Text(
+                '${estimatedRate(_quality, widget.screen.x, widget.screen.y, widget.fps)} '
+                'at ${widget.screen.x} × ${widget.screen.y} · varies with content',
+                style: const TextStyle(fontSize: 13, color: Colors.white70),
+              ),
               const SizedBox(height: 10),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,

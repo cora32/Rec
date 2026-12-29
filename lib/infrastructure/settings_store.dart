@@ -28,6 +28,11 @@ class SettingsStore {
               _ => null,
             },
             autoOpen: data['autoOpen'] != false,
+            quality: switch (data['videoQuality']) {
+              int level when level >= 0 && level <= VideoQuality.maxLevel =>
+                VideoQuality(level),
+              _ => const VideoQuality(),
+            },
           );
         }
       }
@@ -54,6 +59,7 @@ class SettingsStore {
         'finished': settings.finished,
         'segments': settings.segments,
         'autoOpen': settings.autoOpen,
+        'videoQuality': settings.quality.level,
         if (settings.shader != null) 'shader': settings.shader,
       }),
       flush: true,

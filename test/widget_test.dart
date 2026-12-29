@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart' show Icons, TextFormField;
+import 'package:material_ui/material_ui.dart' show Icons, Slider, TextFormField;
 import 'package:rec/app.dart';
 import 'package:rec/application/recording_controller.dart';
 import 'package:rec/application/recording_state.dart';
@@ -395,6 +395,27 @@ void main() {
       expect(recorder.calls, isEmpty);
     },
   );
+
+  testWidgets('quality updates the estimate and persists on Save', (
+    tester,
+  ) async {
+    final store = _EditorStore();
+    final configured = RecordingController(recorder, window, screen, 1, store);
+    await tester.pumpWidget(RecApp(configured));
+    await tester.tap(find.byTooltip('Configuration'));
+    await tester.pumpAndSettle();
+    final slider = find.byType(Slider);
+    final estimate = find.textContaining('MB/s');
+    final before = tester.widget<Text>(estimate).data;
+    await tester.drag(slider, const Offset(400, 0));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(estimate).data, isNot(before));
+    expect(store.saved, isNull);
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(store.saved!.quality.level, 63);
+  });
 
   testWidgets('left drag, release, pause, resume, stop and select again', (
     tester,

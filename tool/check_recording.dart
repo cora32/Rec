@@ -24,8 +24,11 @@ class _TestPattern extends FFmpegCommandBuilder {
     int port,
     String path, {
     Pixel? preview,
+    VideoQuality quality = const VideoQuality(),
   }) {
-    return _replaceDesktop(super.record(region, port, path, preview: preview));
+    return _replaceDesktop(
+      super.record(region, port, path, preview: preview, quality: quality),
+    );
   }
 
   List<String> _replaceDesktop(List<String> args) {

@@ -83,6 +83,25 @@ void main() {
     );
   });
 
+  test('VP8 quality spans both extremes for recording and shader export', () {
+    const normal = VideoQuality();
+    expect(normal.bitrate(1920, 1080, 30), 1920 * 1080 * 30 ~/ 14);
+    var previous = 0;
+    for (var level = 0; level <= 63; level++) {
+      final quality = VideoQuality(level);
+      final target = quality.bitrate(region.width, region.height, 30);
+      expect(target, greaterThan(previous));
+      previous = target;
+      for (final args in [
+        commands.record(region, 4567, 'part.webm', quality: quality),
+        commands.encode(region, 'out.webm', quality),
+      ]) {
+        expect(args[args.indexOf('-crf') + 1], '${63 - level}');
+        expect(args[args.indexOf('-b:v') + 1], '$target');
+      }
+    }
+  });
+
   test('preview is bounded, preserves aspect ratio and never upscales', () {
     expect(previewSize(3840, 2160), const Pixel(640, 360));
     expect(previewSize(1080, 1920), const Pixel(203, 360));

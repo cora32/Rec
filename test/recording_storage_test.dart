@@ -15,6 +15,7 @@ void main() {
       final store = SettingsStore(file);
       final settings = RecordingSettings(
         autoOpen: false,
+        quality: const VideoQuality(53),
         finished: '${root.path}/Saved videos',
         segments: '${root.path}/Temp files',
       );
@@ -22,6 +23,7 @@ void main() {
       final reloaded = SettingsStore(file);
       await reloaded.load();
       expect(reloaded.current.autoOpen, isFalse);
+      expect(reloaded.current.withShader('example').quality.level, 53);
       expect(reloaded.current.finished, settings.finished);
       expect(reloaded.current.segments, settings.segments);
       final session = await RecordingStorage.create(reloaded.current);

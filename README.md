@@ -92,6 +92,8 @@ folder icon inside each field. **Save** creates missing folders, checks write ac
 preferences in `%LOCALAPPDATA%\Rec\settings.json`. **Cancel** or **Esc** closes the panel without
 applying changes.
 
+**Video quality** ranges from 0 (lowest) to 63 (highest). The default of 31 keeps the original bitrate target. The slider adjusts both VP8 constrained quality and the bitrate budget for each segment and the shader export. The MB/s estimate uses that budget for the full display. Drag a selection to see the estimate for your region. Actual sizes vary with motion and detail.
+
 **Open folder after saving** is enabled by default. After **Stop**, Rec returns to selection and asks Windows to open the folder behind the overlay without taking keyboard focus. Press **Esc** to exit Rec and see the folder. **Save and exit** opens the folder normally. Cancellation never opens a folder.
 
 ## Media files

@@ -140,6 +140,8 @@ class _RegionOverlayState extends State<RegionOverlay> {
                 width: 470,
                 child: ConfigurationPanel(
                   store: controller.settings,
+                  screen: controller.screen,
+                  fps: controller.recorder.config.fps,
                   buildLabel: controller.window.buildLabel,
                   onClose: () => setState(() => configuring = false),
                 ),
@@ -194,7 +196,7 @@ class _RegionOverlayState extends State<RegionOverlay> {
                 0.0,
                 (size.width - 132).clamp(0.0, double.infinity),
               ),
-              top: rect.top >= 44 ? rect.top - 40 : rect.top + 8,
+              top: rect.top >= 64 ? rect.top - 60 : rect.top + 8,
               child: IgnorePointer(
                 child: Container(
                   width: 132,
@@ -203,15 +205,32 @@ class _RegionOverlayState extends State<RegionOverlay> {
                     color: panel,
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: Text(
-                    selection == null
-                        ? '16 × 16 min'
-                        : '${selection.width} × ${selection.height}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: accent,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  child: Column(
+                    children: [
+                      Text(
+                        selection == null
+                            ? '16 × 16 min'
+                            : '${selection.width} × ${selection.height}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (selection != null)
+                        Text(
+                          estimatedRate(
+                            controller.settings.current.quality,
+                            selection.width,
+                            selection.height,
+                            controller.recorder.config.fps,
+                          ),
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),

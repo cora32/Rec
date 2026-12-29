@@ -31,7 +31,7 @@ class FFmpegRecorder implements ScreenRecorder {
   final _preview = StreamController<PreviewFrame>.broadcast();
   final _progress = StreamController<int>.broadcast();
   late CaptureRegion _region;
-  String? _shader;
+  late RecordingSettings _settings;
   int _previewIndex = 0;
 
   @override
@@ -43,7 +43,7 @@ class FFmpegRecorder implements ScreenRecorder {
   Future<void> start(CaptureRegion region, RecordingSettings settings) async {
     _storage = await RecordingStorage.create(settings);
     _region = region;
-    _shader = settings.shader;
+    _settings = settings;
     _previewIndex = 0;
     await resume(region);
   }
@@ -56,14 +56,20 @@ class FFmpegRecorder implements ScreenRecorder {
     await listener.close();
     final file = _storage.next;
     final client = CropClient(_context ??= ZContext(), port);
-    final size = _shader == null
+    final size = _settings.shader == null
         ? null
         : previewSize(region.width, region.height);
     late Process process;
     try {
       process = await Process.start(
         config.executable,
-        commands.record(region, port, file.path, preview: size),
+        commands.record(
+          region,
+          port,
+          file.path,
+          preview: size,
+          quality: _settings.quality,
+        ),
         workingDirectory: _storage.root.path,
         environment: _storage.environment,
       );
@@ -122,13 +128,14 @@ class FFmpegRecorder implements ScreenRecorder {
   Future<String> stop() async {
     if (_active != null) await pause();
     if (_storage.parts.isEmpty) throw StateError('No video frames recorded.');
-    if (_shader case final source?) {
+    if (_settings.shader case final source?) {
       try {
         await exportShader(
           commands: commands,
           storage: _storage,
           region: _region,
           source: source,
+          quality: _settings.quality,
           onProgress: _progress.add,
         );
       } catch (e) {
@@ -148,7 +155,7 @@ class FFmpegRecorder implements ScreenRecorder {
         throw StateError('Cannot join segments: ${result.stderr}');
       }
     }
-    return _storage.publish(processed: _shader != null);
+    return _storage.publish(processed: _settings.shader != null);
   }
 
   @override
