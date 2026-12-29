@@ -28,15 +28,45 @@ class RecordingController extends Cubit<RecordingState> {
   final double scale;
   final clock = Stopwatch();
   late final StreamSubscription<String> _failures;
+  bool _editing = false;
   bool _quitting = false;
   bool _closed = false;
   bool _dragging = false;
   Future<void>? _moving;
-  ToolbarLayout layout(CaptureRegion region) =>
-      ToolbarLayout.place(region, screen, scale);
+  ToolbarLayout layout(CaptureRegion region) => ToolbarLayout.place(
+    region,
+    screen,
+    scale,
+    preview: settings.current.shader != null,
+  );
+
+  Future<void> editShader() async {
+    if (_editing || state.phase != Phase.selecting || _quitting) return;
+    _editing = true;
+    try {
+      final previous = settings.current.shader;
+      await window.editShader();
+      await settings.load();
+      final source = settings.current.shader;
+      if (!_quitting && previous != source) {
+        emit(
+          RecordingState(
+            Phase.selecting,
+            message: source == null
+                ? 'Shader disabled'
+                : 'Shader applied to future recordings',
+          ),
+        );
+      }
+    } catch (e) {
+      if (!_quitting) await _failed(e.toString());
+    } finally {
+      _editing = false;
+    }
+  }
 
   Future<void> start(CaptureRegion region) async {
-    if (state.phase != Phase.selecting || _quitting) return;
+    if (state.phase != Phase.selecting || _quitting || _editing) return;
     clock.reset();
     await _begin(region, first: true);
   }

@@ -23,6 +23,10 @@ class SettingsStore {
           _current = RecordingSettings(
             finished: finished,
             segments: segments,
+            shader: switch (data['shader']) {
+              String source when source.trim().isNotEmpty => source,
+              _ => null,
+            },
             autoOpen: data['autoOpen'] != false,
           );
         }
@@ -50,6 +54,7 @@ class SettingsStore {
         'finished': settings.finished,
         'segments': settings.segments,
         'autoOpen': settings.autoOpen,
+        if (settings.shader != null) 'shader': settings.shader,
       }),
       flush: true,
     );

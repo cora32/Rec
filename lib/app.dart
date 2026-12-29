@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'domain/preview_frame.dart';
+import 'presentation/shaders/shader_view.dart';
+import 'presentation/selection/selection_painter.dart';
 import 'application/recording_controller.dart';
 import 'application/recording_state.dart';
 import 'presentation/recording/recording_toolbar.dart';
@@ -56,6 +59,7 @@ class RecApp extends StatelessWidget {
             final region = state.region;
             if (region == null) return RegionOverlay(state);
             final layout = controller.layout(region);
+            final b = layout.bounds;
             return ColoredBox(
               color: state.phase == Phase.paused
                   ? const Color(0xFFFFBF60)
@@ -69,6 +73,47 @@ class RecApp extends StatelessWidget {
                     height: layout.bounds[7] / controller.scale,
                     child: RecordingToolbar(state),
                   ),
+                  if (layout.hasPreview)
+                    Positioned(
+                      left: b[12] / controller.scale,
+                      top: b[13] / controller.scale,
+                      width: b[14] / controller.scale,
+                      height: b[15] / controller.scale,
+                      child: Material(
+                        color: panel,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SizedBox(
+                              height: 32,
+                              child: Row(
+                                children: [
+                                  SizedBox(width: 10),
+                                  Icon(
+                                    Icons.auto_awesome_outlined,
+                                    size: 15,
+                                    color: accent,
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Shader preview',
+                                    style: TextStyle(fontSize: 13),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: ShaderView(
+                                config: controller.recorder.config,
+                                size: previewSize(region.width, region.height),
+                                source: controller.settings.current.shader!,
+                                frames: controller.recorder.preview,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
             );

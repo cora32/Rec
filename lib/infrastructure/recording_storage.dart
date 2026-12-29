@@ -20,6 +20,12 @@ class RecordingStorage {
     return RecordingStorage._(root, session, 'rec-$stamp');
   }
 
+  Map<String, String> get environment => {
+    'TEMP': root.path,
+    'TMP': root.path,
+    'TMPDIR': root.path,
+  };
+
   File get next => File('${session.path}/part-${parts.length}.webm');
   File get output => File('${root.path}/$name.webm');
   File get staging => File('${session.path}/joined.webm');
@@ -37,9 +43,9 @@ class RecordingStorage {
     if (await session.exists()) await session.delete(recursive: true);
   }
 
-  Future<String> publish() async {
+  Future<String> publish({bool processed = false}) async {
     if (await output.exists()) throw StateError('Output already exists.');
-    final video = parts.length == 1 ? parts.single : staging;
+    final video = !processed && parts.length == 1 ? parts.single : staging;
     if (p.equals(p.rootPrefix(video.path), p.rootPrefix(output.path))) {
       await video.rename(output.path);
     } else {

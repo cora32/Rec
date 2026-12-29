@@ -2,6 +2,7 @@
 
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <vector>
@@ -18,9 +19,9 @@ void ShowSelection(HWND hwnd) {
 }
 
 // A single shaped window leaves the recorded desktop directly interactive.
-// Layout is [window xywh, toolbar xywh, capture xywh] in physical pixels.
+// Layout is [window xywh, toolbar xywh, capture xywh, optional preview xywh] in physical pixels.
 bool ShowToolbar(HWND hwnd, const Pixels& b) {
-  if (b.size() != 12) return false;
+  if (b.size() != 12 && b.size() != 16) return false;
   DWORD affinity = 0;
   if (!GetWindowDisplayAffinity(hwnd, &affinity) || affinity != 0x11) {
     // Prevent the toolbar and outline from appearing during live moves.
@@ -31,6 +32,11 @@ bool ShowToolbar(HWND hwnd, const Pixels& b) {
   HRGN bar = CreateRectRgn(b[4], b[5], b[4]+b[6], b[5]+b[7]);
   CombineRgn(shape, shape, hole, RGN_DIFF);
   CombineRgn(shape, shape, bar, RGN_OR);
+  if (b.size() == 16) {
+    HRGN preview = CreateRectRgn(b[12], b[13], b[12]+b[14], b[13]+b[15]);
+    CombineRgn(shape, shape, preview, RGN_OR);
+    DeleteObject(preview);
+  }
   DeleteObject(hole);
   DeleteObject(bar);
   if (!SetWindowRgn(hwnd, shape, TRUE)) {
@@ -56,14 +62,24 @@ bool FlutterWindow::OnCreate() {
   }
 
   HWND hwnd = GetHandle();
-  // Let Flutter's translucent selection scrim composite over the desktop.
-  DWM_BLURBEHIND blur{};
-  blur.dwFlags = DWM_BB_ENABLE | DWM_BB_BLURREGION;
-  blur.fEnable = TRUE;
-  blur.hRgnBlur = CreateRectRgn(0, 0, -1, -1);
-  DwmEnableBlurBehindWindow(hwnd, &blur);
-  DeleteObject(blur.hRgnBlur);
-  ShowSelection(hwnd);
+  if (GetWindowLongPtr(hwnd, GWL_STYLE) & WS_POPUP) {
+    // Let Flutter's translucent selection scrim composite over the desktop.
+    DWM_BLURBEHIND blur{};
+    blur.dwFlags = DWM_BB_ENABLE | DWM_BB_BLURREGION;
+    blur.fEnable = TRUE;
+    blur.hRgnBlur = CreateRectRgn(0, 0, -1, -1);
+    DwmEnableBlurBehindWindow(hwnd, &blur);
+    DeleteObject(blur.hRgnBlur);
+    ShowSelection(hwnd);
+  } else {
+    RECT work{}, rect{};
+    SystemParametersInfo(SPI_GETWORKAREA, 0, &work, 0);
+    GetWindowRect(hwnd, &rect);
+    const LONG width = std::min(work.right - work.left, rect.right - rect.left);
+    const LONG height = std::min(work.bottom - work.top, rect.bottom - rect.top);
+    SetWindowPos(hwnd, nullptr, (work.left + work.right - width) / 2,
+                 (work.top + work.bottom - height) / 2, width, height, SWP_NOZORDER);
+  }
 
   RECT frame = GetClientArea();
 
@@ -106,8 +122,19 @@ bool FlutterWindow::OnCreate() {
             result->Error("layout", "Cannot position the recording controls.");
             return;
           }
+        } else if (method == "hide") {
+          ShowWindow(hwnd, SW_HIDE);
+        } else if (method == "excludeFromCapture") {
+          if (!SetWindowDisplayAffinity(hwnd, 0x11)) {
+            result->Error("capture", "Cannot exclude the editor from desktop capture.");
+            return;
+          }
         } else if (method == "select") {
           ShowSelection(hwnd);
+          if (!IsWindowVisible(hwnd)) {
+            ShowWindow(hwnd, SW_SHOWNORMAL);
+            SetForegroundWindow(hwnd);
+          }
         } else if (method == "openFolder" || method == "openFolderInBackground") {
           const auto* path = std::get_if<std::string>(call.arguments());
           if (!path || path->empty()) {
@@ -164,6 +191,12 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_GETMINMAXINFO && !(GetWindowLongPtr(hwnd, GWL_STYLE) & WS_POPUP)) {
+    auto limits = reinterpret_cast<MINMAXINFO*>(lparam);
+    const auto dpi = GetDpiForWindow(hwnd);
+    limits->ptMinTrackSize = {MulDiv(760, dpi, 96), MulDiv(460, dpi, 96)};
+    return 0;
+  }
   if (message == WM_CLOSE && channel_) {
     channel_->InvokeMethod("close", nullptr);
     return 0;
